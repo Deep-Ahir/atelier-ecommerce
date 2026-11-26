@@ -1,0 +1,284 @@
+const nodemailer = require('nodemailer');
+
+const formatINR = (amount) => {
+  const num = Number(amount) || 0;
+  return new Intl.NumberFormat('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+    maximumFractionDigits: 0,
+  }).format(num);
+};
+
+const escapeHtml = (value) =>
+  String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+
+const createTransporter = () => {
+  const { EMAIL_USER, EMAIL_PASS } = process.env;
+  if (!EMAIL_USER || !EMAIL_PASS) {
+    return null;
+  }
+
+  return nodemailer.createTransport({
+    service: 'gmail',
+    auth: {
+      user: EMAIL_USER,
+      pass: EMAIL_PASS,
+    },
+    connectionTimeout: 8000,
+    greetingTimeout: 8000,
+    socketTimeout: 10000,
+  });
+};
+
+const buildOrderEmailHtml = ({ order, customerName, type = 'CONFIRMATION' }) => {
+  const orderRef = `#ATL-${String(order._id).slice(-6).toUpperCase()}`;
+  const isStatusUpdate = type === 'STATUS_UPDATE';
+  const isCancelled = type === 'CANCELLED' || order.orderStatus === 'Cancelled';
+  const status = order.orderStatus || 'Placed';
+
+  const statusCopyMap = {
+    Packed: {
+      heading: 'Your Atelier Selection Is Prepared',
+      intro: `Your archival selection (${orderRef}) has been pressed, placed in unbleached linen presentation sleeves, and marked as Packed for white-glove courier collection.`,
+    },
+    Shipped: {
+      heading: 'Your Atelier Dispatch Is In Transit',
+      intro: `Your archival selection (${orderRef}) has departed our studio via white-glove courier and is now marked as Shipped.`,
+    },
+    Delivered: {
+      heading: 'Your Atelier Piece Has Arrived',
+      intro: `Your archival selection (${orderRef}) has been delivered. We trust each silhouette brings enduring poise to your wardrobe.`,
+    },
+    Cancelled: {
+      heading: 'Order Cancelled',
+      intro: `Your Atelier order (${orderRef}) has been cancelled as requested. Reserved archival stock has been returned to our studio inventory.${
+        order.paymentStatus === 'Paid'
+          ? ' Any captured payment will be refunded to your original payment method within 5–7 business days.'
+          : ''
+      }`,
+    },
+  };
+
+  const heading = isCancelled
+    ? statusCopyMap.Cancelled.heading
+    : isStatusUpdate
+    ? statusCopyMap[status]?.heading || `Order Status: ${status}`
+    : 'Acquisition Confirmed';
+
+  const introCopy = isCancelled
+    ? statusCopyMap.Cancelled.intro
+    : isStatusUpdate
+    ? statusCopyMap[status]?.intro ||
+      `Your archival selection (${orderRef}) status has been updated to ${status}.`
+    : `Thank you for your acquisition with Atelier. Your order (${orderRef}) has been entered into our studio preparation queue.`;
+
+  const itemRows = (order.items || [])
+    .map(
+      (item) => `
+      <tr>
+        <td style="padding:16px 0;border-bottom:1px solid #E5E0D8;vertical-align:top;">
+          <div style="font-family:Georgia,'Playfair Display',serif;font-size:15px;color:#1A1A1A;line-height:1.4;">
+            ${escapeHtml(item.title)}
+          </div>
+          <div style="font-family:'Inter',Arial,sans-serif;font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:#666666;margin-top:4px;">
+            Color: ${escapeHtml(item.color)} &nbsp;|&nbsp; Size: ${escapeHtml(item.size)} &nbsp;|&nbsp; Qty: ${Number(item.quantity) || 1}
+          </div>
+        </td>
+        <td style="padding:16px 0;border-bottom:1px solid #E5E0D8;text-align:right;vertical-align:top;font-family:'Inter',Arial,sans-serif;font-size:14px;color:#1A1A1A;white-space:nowrap;">
+          ${escapeHtml(formatINR((Number(item.price) || 0) * (Number(item.quantity) || 1)))}
+        </td>
+      </tr>
+    `
+    )
+    .join('');
+
+  const addr = order.shippingAddress || {};
+
+  return `
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Atelier — ${escapeHtml(heading)}</title>
+</head>
+<body style="margin:0;padding:0;background-color:#FAF9F6;color:#1A1A1A;font-family:'Inter',Helvetica,Arial,sans-serif;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#FAF9F6;padding:40px 16px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;background-color:#FFFFFF;border:1px solid #E5E0D8;">
+          <!-- Header -->
+          <tr>
+            <td style="padding:32px 36px 24px 36px;border-bottom:1px solid #E5E0D8;">
+              <div style="font-family:Georgia,'Playfair Display',serif;font-size:22px;letter-spacing:0.18em;text-transform:uppercase;color:#1A1A1A;">
+                ATELIER
+              </div>
+              <div style="font-size:10px;letter-spacing:0.2em;text-transform:uppercase;color:#666666;margin-top:6px;">
+                Minimalist Luxury Ready-to-Wear • Milano / Mumbai
+              </div>
+            </td>
+          </tr>
+
+          <!-- Hero Title -->
+          <tr>
+            <td style="padding:32px 36px 24px 36px;border-bottom:1px solid #E5E0D8;">
+              <div style="display:inline-block;padding:4px 10px;background-color:#1A1A1A;color:#FFFFFF;font-size:10px;letter-spacing:0.18em;text-transform:uppercase;margin-bottom:14px;">
+                Status: ${escapeHtml(status)}
+              </div>
+              <h1 style="margin:0 0 12px 0;font-family:Georgia,'Playfair Display',serif;font-size:28px;font-weight:400;line-height:1.25;color:#1A1A1A;">
+                ${escapeHtml(heading)}
+              </h1>
+              <p style="margin:0;font-size:14px;line-height:1.65;color:#444748;">
+                Dear ${escapeHtml(customerName || addr.fullName || 'Client')},<br /><br />
+                ${escapeHtml(introCopy)}
+              </p>
+            </td>
+          </tr>
+
+          <!-- Order Meta -->
+          <tr>
+            <td style="padding:20px 36px;background-color:#FAF9F6;border-bottom:1px solid #E5E0D8;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                  <td style="font-size:11px;letter-spacing:0.14em;text-transform:uppercase;color:#666666;">
+                    Order Reference<br />
+                    <span style="color:#1A1A1A;font-size:13px;letter-spacing:0.08em;display:inline-block;margin-top:4px;">${escapeHtml(orderRef)}</span>
+                  </td>
+                  <td style="font-size:11px;letter-spacing:0.14em;text-transform:uppercase;color:#666666;text-align:right;">
+                    Payment<br />
+                    <span style="color:#1A1A1A;font-size:13px;letter-spacing:0.08em;display:inline-block;margin-top:4px;">${escapeHtml(order.paymentMethod)} (${escapeHtml(order.paymentStatus)})</span>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- Itemized List -->
+          <tr>
+            <td style="padding:24px 36px 8px 36px;">
+              <div style="font-size:11px;letter-spacing:0.18em;text-transform:uppercase;color:#666666;padding-bottom:8px;border-bottom:1px solid #1A1A1A;">
+                Itemized Selection
+              </div>
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+                ${itemRows}
+              </table>
+            </td>
+          </tr>
+
+          <!-- Totals -->
+          <tr>
+            <td style="padding:16px 36px 28px 36px;border-bottom:1px solid #E5E0D8;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                  <td style="font-size:13px;color:#666666;padding:4px 0;">White-Glove Courier</td>
+                  <td style="font-size:13px;color:#666666;text-align:right;padding:4px 0;">Complimentary</td>
+                </tr>
+                <tr>
+                  <td style="font-size:12px;letter-spacing:0.14em;text-transform:uppercase;color:#1A1A1A;padding-top:12px;border-top:1px solid #E5E0D8;">
+                    Total (Incl. Duties &amp; Taxes)
+                  </td>
+                  <td style="font-family:Georgia,'Playfair Display',serif;font-size:20px;color:#1A1A1A;text-align:right;padding-top:12px;border-top:1px solid #E5E0D8;">
+                    ${escapeHtml(formatINR(order.totalAmount))}
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- Shipping Address -->
+          <tr>
+            <td style="padding:24px 36px 32px 36px;">
+              <div style="font-size:10px;letter-spacing:0.18em;text-transform:uppercase;color:#666666;margin-bottom:8px;">
+                Delivery Destination
+              </div>
+              <div style="font-size:13px;line-height:1.6;color:#1A1A1A;">
+                ${escapeHtml(addr.fullName)}<br />
+                ${escapeHtml(addr.street)}<br />
+                ${escapeHtml(addr.city)}, ${escapeHtml(addr.state)} — ${escapeHtml(addr.pincode)}<br />
+                ${escapeHtml(addr.phone)}
+              </div>
+            </td>
+          </tr>
+
+          <!-- Footer -->
+          <tr>
+            <td style="padding:20px 36px;background-color:#F4F3F1;border-top:1px solid #E5E0D8;font-size:10px;letter-spacing:0.14em;text-transform:uppercase;color:#666666;">
+              © 2026 ATELIER DIGITAL HOUSE • ARCHIVAL GARMENT CARE &amp; CONCIERGE
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>
+  `;
+};
+
+const sendEmail = async ({ to, subject, html, text, attachments }) => {
+  try {
+    if (!to) {
+      return { skipped: true, reason: 'No recipient email address provided' };
+    }
+
+    const transporter = createTransporter();
+    if (!transporter) {
+      console.warn('Email skipped: EMAIL_USER or EMAIL_PASS not configured');
+      return { skipped: true, reason: 'SMTP credentials missing' };
+    }
+
+    const mailOptions = {
+      from: `"ATELIER" <${process.env.EMAIL_USER}>`,
+      to,
+      subject,
+      text: text || undefined,
+      html,
+    };
+
+    if (Array.isArray(attachments) && attachments.length > 0) {
+      mailOptions.attachments = attachments;
+    }
+
+    const info = await transporter.sendMail(mailOptions);
+
+    return { sent: true, messageId: info.messageId };
+  } catch (error) {
+    console.error(`Email delivery failed (${to}): ${error.message}`);
+    return { sent: false, error: error.message };
+  }
+};
+
+const sendOrderEmail = async ({
+  to,
+  customerName,
+  order,
+  type = 'CONFIRMATION',
+  attachments,
+}) => {
+  try {
+    const orderRef = `#ATL-${String(order._id).slice(-6).toUpperCase()}`;
+    const subject =
+      type === 'CANCELLED' || order.orderStatus === 'Cancelled'
+        ? `ATELIER — Order Cancelled ${orderRef}`
+        : type === 'STATUS_UPDATE'
+        ? `ATELIER — Order ${orderRef} ${order.orderStatus}`
+        : `ATELIER — Order Confirmation ${orderRef}`;
+
+    const html = buildOrderEmailHtml({ order, customerName, type });
+    return await sendEmail({ to, subject, html, attachments });
+  } catch (error) {
+    console.error(`Order email error: ${error.message}`);
+    return { sent: false, error: error.message };
+  }
+};
+
+module.exports = {
+  sendEmail,
+  sendOrderEmail,
+  buildOrderEmailHtml,
+};

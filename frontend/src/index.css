@@ -1,0 +1,112 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body {
+    margin: 0;
+    padding: 0;
+    background-color: #faf9f6;
+    color: #1a1a1a;
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    overscroll-behavior: none;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: 'Playfair Display', Georgia, serif;
+  }
+}
+
+@layer utilities {
+  .font-display-lg {
+    font-family: 'Playfair Display', Georgia, serif;
+    font-size: 56px;
+    line-height: 64px;
+    letter-spacing: -0.02em;
+    font-weight: 400;
+  }
+  .font-display-lg-mobile {
+    font-family: 'Playfair Display', Georgia, serif;
+    font-size: 36px;
+    line-height: 44px;
+    letter-spacing: -0.01em;
+    font-weight: 400;
+  }
+  .font-headline-lg {
+    font-family: 'Playfair Display', Georgia, serif;
+    font-size: 40px;
+    line-height: 48px;
+    letter-spacing: -0.01em;
+    font-weight: 400;
+  }
+  .font-headline-sm {
+    font-family: 'Playfair Display', Georgia, serif;
+    font-size: 24px;
+    line-height: 32px;
+    letter-spacing: 0em;
+    font-weight: 400;
+  }
+  .font-body-lg {
+    font-family: 'Inter', system-ui, sans-serif;
+    font-size: 16px;
+    line-height: 26px;
+    letter-spacing: 0.01em;
+  }
+  .font-body-md {
+    font-family: 'Inter', system-ui, sans-serif;
+    font-size: 14px;
+    line-height: 22px;
+    letter-spacing: 0.01em;
+  }
+  .font-label-lg {
+    font-family: 'Inter', system-ui, sans-serif;
+    font-size: 12px;
+    line-height: 16px;
+    letter-spacing: 0.14em;
+    font-weight: 500;
+  }
+  .font-label-sm {
+    font-family: 'Inter', system-ui, sans-serif;
+    font-size: 11px;
+    line-height: 14px;
+    letter-spacing: 0.18em;
+    font-weight: 500;
+  }
+  .font-caption {
+    font-family: 'Inter', system-ui, sans-serif;
+    font-size: 10px;
+    line-height: 14px;
+    letter-spacing: 0.08em;
+  }
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Custom subtle architectural scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #faf9f6;
+}
+::-webkit-scrollbar-thumb {
+  background: #d6d0c4;
+}
+
+/* Diagonal slash for out-of-stock size chips */
+.size-disabled {
+  background-image: linear-gradient(
+    to top right,
+    transparent calc(50% - 0.5px),
+    #c4c7c7 calc(50% - 0.5px),
+    #c4c7c7 calc(50% + 0.5px),
+    transparent calc(50% + 0.5px)
+  );
+}
