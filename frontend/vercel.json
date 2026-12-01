@@ -1,6 +1,14 @@
 {
   "rewrites": [
     {
+      "source": "/admin",
+      "destination": "/api/block-admin"
+    },
+    {
+      "source": "/admin/:path*",
+      "destination": "/api/block-admin"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }
