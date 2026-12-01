@@ -322,9 +322,37 @@ const Home = () => {
     }
   };
 
+  const renderHeroDots = () => (
+    <div
+      className="flex items-center gap-2.5"
+      role="tablist"
+      aria-label="Hero slides"
+    >
+      {heroSlides.map((slide, idx) => {
+        const isDotActive = idx === activeSlide;
+        return (
+          <button
+            key={slide._id || idx}
+            type="button"
+            role="tab"
+            aria-selected={isDotActive}
+            aria-label={`Go to slide ${idx + 1}: ${slide.title}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              setActiveSlide(idx);
+            }}
+            className={`h-2 rounded-full transition-all duration-300 ${
+              isDotActive ? 'w-7 bg-white' : 'w-2 bg-white/45 hover:bg-white/80'
+            }`}
+          />
+        );
+      })}
+    </div>
+  );
+
   return (
     <div className="flex flex-col w-full bg-[#FAF9F6]">
-      {/* 1. Hero Section — Dynamic Editorial Slider */}
+      {/* 1. Hero Section — Full-Bleed Wide Landscape Editorial Banner Slider */}
       <section className="relative w-full px-5 lg:px-12 pt-4 pb-14">
         <div
           role="button"
@@ -341,14 +369,14 @@ const Home = () => {
           onMouseLeave={() => setIsHeroPaused(false)}
           onTouchStart={handleTouchStart}
           onTouchEnd={handleTouchEnd}
-          className="relative w-full aspect-[4/5] sm:aspect-[16/10] lg:aspect-[21/9] overflow-hidden bg-[#EAE6DF] border border-[#E5E0D8] group cursor-pointer"
+          className="w-full aspect-[16/9] md:aspect-[21/9] max-h-[76vh] relative overflow-hidden bg-[#EAE6DF] border border-[#E5E0D8] group cursor-pointer"
         >
-          {/* Slide Stack with Crossfade & Subtle Slow Zoom */}
           {heroSlides.map((slide, idx) => {
             const isActive = idx === activeSlide;
+            const slideKey = slide._id || slide.imageUrl || String(idx);
             return (
               <div
-                key={slide._id || slide.title || idx}
+                key={slideKey}
                 aria-hidden={!isActive}
                 className={`absolute inset-0 transition-opacity duration-1000 ease-in-out ${
                   isActive ? 'opacity-100 z-10' : 'opacity-0 z-0 pointer-events-none'
@@ -362,22 +390,22 @@ const Home = () => {
                     isActive ? 'scale-100' : 'scale-105'
                   }`}
                 />
-                <div className="absolute inset-0 bg-gradient-to-b from-black/50 via-black/30 to-black/75" />
+                <div className="absolute inset-0 bg-gradient-to-r from-black/60 via-black/25 to-transparent" />
+                <div className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-black/45 to-transparent pointer-events-none" />
               </div>
             );
           })}
 
           {/* Editorial Overlay Copy */}
-          <div className="relative z-20 h-full flex flex-col justify-between p-6 sm:p-10 lg:p-14">
-            {/* Top / Center-Left Eyebrow & Headline */}
-            <div className="max-w-2xl text-white pt-2 sm:pt-4">
-              <span className="font-caption tracking-[0.26em] uppercase text-[#E9E8E5] block mb-2">
+          <div className="relative z-20 h-full flex flex-col justify-between p-5 sm:p-10 lg:p-14">
+            <div className="max-w-2xl text-white pt-1 sm:pt-3">
+              <span className="font-caption tracking-[0.26em] uppercase text-[#E9E8E5] block mb-1.5 sm:mb-2">
                 {currentSlide?.eyebrow || 'EXPLORE'}
               </span>
               <h1 className="font-display-lg-mobile lg:font-display-lg font-normal uppercase tracking-tight">
                 {currentSlide?.title}
               </h1>
-              <div className="mt-4">
+              <div className="mt-3 sm:mt-4">
                 <Link
                   to={currentSlide?.linkUrl || '/catalog'}
                   onClick={(e) => e.stopPropagation()}
@@ -389,45 +417,17 @@ const Home = () => {
               </div>
             </div>
 
-            {/* Bottom Centered Tagline + Sleek Pagination Dots */}
-            <div className="flex flex-col items-center text-center gap-3 pb-1">
+            <div className="flex flex-col items-center text-center gap-2.5 sm:gap-3 pb-1">
               {currentSlide?.subtitle && (
                 <p className="font-label-sm uppercase tracking-[0.22em] text-[#FAF9F6]">
                   {currentSlide.subtitle}
                 </p>
               )}
-
-              <div
-                className="flex items-center gap-2.5"
-                role="tablist"
-                aria-label="Hero slides"
-              >
-                {heroSlides.map((slide, idx) => {
-                  const isActive = idx === activeSlide;
-                  return (
-                    <button
-                      key={slide._id || idx}
-                      type="button"
-                      role="tab"
-                      aria-selected={isActive}
-                      aria-label={`Go to slide ${idx + 1}: ${slide.title}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setActiveSlide(idx);
-                      }}
-                      className={`h-2 rounded-full transition-all duration-300 ${
-                        isActive
-                          ? 'w-7 bg-white'
-                          : 'w-2 bg-white/45 hover:bg-white/80'
-                      }`}
-                    />
-                  );
-                })}
-              </div>
+              {renderHeroDots()}
             </div>
           </div>
 
-          {/* Subtle Hover Left / Right Navigation Arrows */}
+          {/* Subtle Left / Right Navigation Arrows */}
           {heroSlides.length > 1 && (
             <>
               <button
@@ -449,8 +449,8 @@ const Home = () => {
             </>
           )}
 
-          {/* Bottom-Right Subtle Slide Index */}
-          <span className="hidden sm:block absolute bottom-6 right-6 sm:bottom-10 sm:right-10 lg:bottom-14 lg:right-14 z-30 font-caption uppercase tracking-[0.2em] text-white/80 tabular-nums pointer-events-none">
+          {/* Bottom-Right Slide Counter */}
+          <span className="hidden sm:block absolute bottom-6 right-6 sm:bottom-10 sm:right-10 lg:bottom-14 lg:right-14 z-30 font-caption uppercase tracking-[0.2em] text-white/85 tabular-nums pointer-events-none">
             {String(activeSlide + 1).padStart(2, '0')} /{' '}
             {String(heroSlides.length).padStart(2, '0')}
           </span>
@@ -517,7 +517,7 @@ const Home = () => {
                 : (prev - 1 + NEW_IN_SPOTLIGHTS.length) % NEW_IN_SPOTLIGHTS.length
             );
           }}
-          className="relative w-full aspect-[16/10] sm:aspect-[21/8] overflow-hidden bg-[#EAE6DF] border border-[#E5E0D8] group cursor-pointer"
+          className="w-full aspect-[16/8] md:aspect-[21/8] relative overflow-hidden bg-[#EAE6DF] border border-[#E5E0D8] group cursor-pointer"
         >
           {NEW_IN_SPOTLIGHTS.map((item, idx) => {
             const isActive = idx === activeSpotlight;
@@ -535,8 +535,8 @@ const Home = () => {
                   onError={handleImageError}
                   className="w-full h-full object-cover object-center bg-[#EAE6DF]"
                 />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/35 to-black/25" />
-                <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-6">
+                <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/35 to-black/25 pointer-events-none" />
+                <div className="absolute inset-0 z-20 flex flex-col items-center justify-center text-center px-6 pointer-events-none">
                   <span className="font-caption uppercase tracking-[0.26em] text-white/85 mb-2">
                     {item.eyebrow}
                   </span>

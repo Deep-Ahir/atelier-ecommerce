@@ -3419,38 +3419,43 @@ const AdminDashboard = () => {
               )}
 
               {/* Image Upload OR Image URL */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-[#FAF9F6] border border-[#E5E0D8] p-4">
-                <div>
-                  <label className="font-caption uppercase tracking-[0.14em] text-[#666666] block mb-1.5">
-                    Upload Banner (Cloudinary)
-                  </label>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={(e) => {
-                      const f = e.target.files?.[0] || null;
-                      setHeroFile(f);
-                      setHeroFilePreview(f ? URL.createObjectURL(f) : '');
-                    }}
-                    className="w-full text-xs text-[#666666]"
-                  />
+              <div className="bg-[#FAF9F6] border border-[#E5E0D8] p-4 space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="font-caption uppercase tracking-[0.14em] text-[#666666] block mb-1.5">
+                      Upload Banner (Cloudinary)
+                    </label>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0] || null;
+                        setHeroFile(f);
+                        setHeroFilePreview(f ? URL.createObjectURL(f) : '');
+                      }}
+                      className="w-full text-xs text-[#666666]"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-caption uppercase tracking-[0.14em] text-[#666666] block mb-1">
+                      Or Paste Image URL
+                    </label>
+                    <input
+                      type="url"
+                      value={heroForm.imageUrl}
+                      onChange={(e) => {
+                        setHeroFile(null);
+                        setHeroFilePreview('');
+                        setHeroForm({ ...heroForm, imageUrl: e.target.value });
+                      }}
+                      placeholder="https://images.unsplash.com/..."
+                      className="w-full bg-transparent border-b border-[#E5E0D8] focus:border-[#1A1A1A] py-1.5 font-body-md text-xs focus:outline-none"
+                    />
+                  </div>
                 </div>
-                <div>
-                  <label className="font-caption uppercase tracking-[0.14em] text-[#666666] block mb-1">
-                    Or Paste Image URL
-                  </label>
-                  <input
-                    type="url"
-                    value={heroForm.imageUrl}
-                    onChange={(e) => {
-                      setHeroFile(null);
-                      setHeroFilePreview('');
-                      setHeroForm({ ...heroForm, imageUrl: e.target.value });
-                    }}
-                    placeholder="https://images.unsplash.com/..."
-                    className="w-full bg-transparent border-b border-[#E5E0D8] focus:border-[#1A1A1A] py-1.5 font-body-md text-xs focus:outline-none"
-                  />
-                </div>
+                <p className="font-caption text-[#666666]">
+                  Recommended format: Wide Landscape Banner (1920 &times; 800 px or 16:7 aspect ratio) for crisp edge-to-edge desktop &amp; mobile display.
+                </p>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
