@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { ADMIN_PATH } from '../utils/adminPath';
 
 const Auth = () => {
   const [mode, setMode] = useState('login');
@@ -26,8 +27,8 @@ const Auth = () => {
       } else {
         user = await register(name, email, password);
       }
-      if (user?.role === 'admin' && redirectTo === '/profile') {
-        navigate('/admin', { replace: true });
+      if ((user?.role === 'admin' || user?.isAdmin === true) && redirectTo === '/profile') {
+        navigate(ADMIN_PATH, { replace: true });
       } else {
         navigate(redirectTo, { replace: true });
       }

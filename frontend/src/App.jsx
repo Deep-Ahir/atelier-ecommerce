@@ -1,9 +1,11 @@
 import React, { useEffect } from 'react';
-import { Route, Routes, useLocation } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import CartDrawer from './components/CartDrawer';
 import ProtectedRoute from './components/ProtectedRoute';
+import AdminRoute from './components/AdminRoute';
+import { ADMIN_PATH } from './utils/adminPath';
 import Home from './pages/Home';
 import Catalog from './pages/Catalog';
 import ProductDetail from './pages/ProductDetail';
@@ -20,7 +22,9 @@ import TermsOfService from './pages/TermsOfService';
 
 const App = () => {
   const location = useLocation();
-  const isAdminRoute = location.pathname.startsWith('/admin');
+  const isAdminRoute =
+    location.pathname === ADMIN_PATH ||
+    location.pathname.startsWith(`${ADMIN_PATH}/`);
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -80,12 +84,22 @@ const App = () => {
           />
           <Route path="/legal/privacy-policy" element={<PrivacyPolicy />} />
           <Route path="/legal/terms-of-service" element={<TermsOfService />} />
+          <Route path="/admin" element={<Navigate to="/" replace />} />
+          <Route path="/admin/*" element={<Navigate to="/" replace />} />
           <Route
-            path="/admin"
+            path={ADMIN_PATH}
             element={
-              <ProtectedRoute adminOnly>
+              <AdminRoute>
                 <AdminDashboard />
-              </ProtectedRoute>
+              </AdminRoute>
+            }
+          />
+          <Route
+            path={`${ADMIN_PATH}/*`}
+            element={
+              <AdminRoute>
+                <AdminDashboard />
+              </AdminRoute>
             }
           />
           <Route path="*" element={<Home />} />

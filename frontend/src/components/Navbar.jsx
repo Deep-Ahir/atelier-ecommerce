@@ -4,6 +4,7 @@ import { Heart, Search, User, ShoppingBag, Menu, X, Shield } from 'lucide-react'
 import api from '../utils/api';
 import { formatINR, handleImageError } from '../utils/format';
 import { useAuth } from '../context/AuthContext';
+import { ADMIN_PATH } from '../utils/adminPath';
 import { useCart } from '../context/CartContext';
 
 const DEPARTMENT_LINKS = [
@@ -42,7 +43,7 @@ const Navbar = () => {
           }
         );
       })
-      .catch(() => {});
+      .catch(() => { });
     return () => {
       mounted = false;
     };
@@ -141,11 +142,10 @@ const Navbar = () => {
                   <Link
                     to={item.to}
                     onClick={() => setOpenDeptMenu(null)}
-                    className={`font-label-lg uppercase tracking-[0.16em] transition-colors ${
-                      isActive
+                    className={`font-label-lg uppercase tracking-[0.16em] transition-colors ${isActive
                         ? 'text-[#1A1A1A] border-b border-[#1A1A1A] pb-0.5'
                         : 'text-[#666666] hover:text-[#1A1A1A]'
-                    }`}
+                      }`}
                   >
                     {item.label}
                   </Link>
@@ -196,7 +196,7 @@ const Navbar = () => {
 
           {isAdmin && (
             <Link
-              to="/admin"
+              to={ADMIN_PATH}
               title="Atelier Studio Console"
               className="hidden sm:inline-flex items-center gap-1.5 font-caption uppercase tracking-[0.16em] border border-[#1A1A1A] px-2.5 py-1 text-[#1A1A1A] hover:bg-[#1A1A1A] hover:text-white transition-colors"
             >
@@ -379,7 +379,7 @@ const Navbar = () => {
           ))}
           {isAdmin && (
             <Link
-              to="/admin"
+              to={ADMIN_PATH}
               onClick={() => setMobileMenuOpen(false)}
               className="block font-label-lg uppercase tracking-[0.16em] text-[#1A1A1A] py-1.5 border-b border-[#E5E0D8]"
             >

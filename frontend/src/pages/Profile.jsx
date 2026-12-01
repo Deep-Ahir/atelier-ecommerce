@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Check, Download, LogOut, MapPin, Package, Plus, Shield, Trash2, X } from 'lucide-react';
 import api from '../utils/api';
 import { useAuth } from '../context/AuthContext';
+import { ADMIN_PATH } from '../utils/adminPath';
 import { formatINR, handleImageError } from '../utils/format';
 import { generateInvoice } from '../utils/generateInvoice';
 
@@ -159,7 +160,7 @@ const Profile = () => {
         <div className="flex flex-wrap items-center gap-3">
           {isAdmin && (
             <Link
-              to="/admin"
+              to={ADMIN_PATH}
               className="inline-flex items-center gap-2 border border-[#1A1A1A] bg-[#1A1A1A] text-white font-label-sm uppercase tracking-[0.16em] px-5 py-3 hover:bg-[#333333] transition-colors"
             >
               <Shield className="w-4 h-4" strokeWidth={1.35} />

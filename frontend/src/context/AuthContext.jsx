@@ -120,7 +120,7 @@ export const AuthProvider = ({ children }) => {
         user,
         loading,
         isAuthenticated: Boolean(user),
-        isAdmin: user?.role === 'admin',
+        isAdmin: Boolean(user && (user.role === 'admin' || user.isAdmin === true)),
         login,
         register,
         logout,
