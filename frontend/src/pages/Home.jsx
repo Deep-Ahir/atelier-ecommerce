@@ -12,7 +12,7 @@ import {
 import api from '../utils/api';
 import CatalogCard from '../components/CatalogCard';
 import RecentlyViewed from '../components/RecentlyViewed';
-import { handleImageError, PLACEHOLDER_IMAGE_URL } from '../utils/format';
+import { formatINR, handleImageError, PLACEHOLDER_IMAGE_URL } from '../utils/format';
 
 const DEFAULT_HERO_SLIDES = [
   {
@@ -235,13 +235,63 @@ const Home = () => {
     fetchCatalogData();
   }, []);
 
+  // Derived Section B: Live Top-3 Product Spotlight Carousel
+  const spotlightSlides = useMemo(() => {
+    if (!allProducts || allProducts.length === 0) {
+      return NEW_IN_SPOTLIGHTS;
+    }
+
+    const sorted = [...allProducts].sort((a, b) => {
+      const aNew = a.isNewArrival ? 1 : 0;
+      const bNew = b.isNewArrival ? 1 : 0;
+      if (aNew !== bNew) return bNew - aNew;
+      return new Date(b.createdAt || 0) - new Date(a.createdAt || 0);
+    });
+
+    return sorted.slice(0, 3).map((prod, idx) => {
+      const primaryImg =
+        prod.colorVariants?.[0]?.images?.[0] ||
+        (typeof prod.images?.[0] === 'string'
+          ? prod.images[0]
+          : prod.images?.[0]?.url) ||
+        prod.image ||
+        NEW_IN_SPOTLIGHTS[idx % NEW_IN_SPOTLIGHTS.length]?.imageUrl ||
+        PLACEHOLDER_IMAGE_URL;
+
+      const rawFabric = String(prod.compositionAndCare || '')
+        .split(/[.(;]/)[0]
+        .trim();
+      const descriptor =
+        rawFabric && rawFabric.length <= 36
+          ? rawFabric
+          : [prod.department, prod.category].filter(Boolean).join(' • ') ||
+            'NEW SEASON';
+
+      return {
+        id: prod._id || `spotlight-${idx}`,
+        eyebrow: 'SEASONAL DROP',
+        title: String(prod.title || 'ATELIER EDITION').toUpperCase(),
+        subtitle: `${descriptor.toUpperCase()} • ${formatINR(prod.price)}`,
+        imageUrl: primaryImg,
+        linkUrl: prod.slug ? `/product/${prod.slug}` : `/product/${prod._id}`,
+      };
+    });
+  }, [allProducts]);
+
   // Auto-advance NEW IN spotlight every 6 seconds
   useEffect(() => {
+    if (spotlightSlides.length <= 1) return undefined;
     const timer = setInterval(() => {
-      setActiveSpotlight((prev) => (prev + 1) % NEW_IN_SPOTLIGHTS.length);
+      setActiveSpotlight((prev) => (prev + 1) % spotlightSlides.length);
     }, 6000);
     return () => clearInterval(timer);
-  }, []);
+  }, [spotlightSlides.length]);
+
+  useEffect(() => {
+    if (activeSpotlight >= spotlightSlides.length) {
+      setActiveSpotlight(0);
+    }
+  }, [activeSpotlight, spotlightSlides.length]);
 
   // Derived Section C: New Arrivals sorted newest-first, paginated in groups of 4
   const newArrivalsList = useMemo(() => {
@@ -546,15 +596,22 @@ const Home = () => {
           </h2>
         </div>
 
+        {loading && allProducts.length === 0 ? (
+          <div
+            aria-label="Loading seasonal highlights"
+            className="w-full aspect-[16/8] md:aspect-[21/8] bg-[#EAE5DD] border border-[#E5E0D8] animate-pulse"
+          />
+        ) : (
+        <>
         <div
           role="button"
           tabIndex={0}
-          aria-label={NEW_IN_SPOTLIGHTS[activeSpotlight]?.title}
-          onClick={() => navigate(NEW_IN_SPOTLIGHTS[activeSpotlight]?.linkUrl || '/catalog')}
+          aria-label={spotlightSlides[activeSpotlight]?.title}
+          onClick={() => navigate(spotlightSlides[activeSpotlight]?.linkUrl || '/catalog')}
           onKeyDown={(e) => {
             if (e.key === 'Enter' || e.key === ' ') {
               e.preventDefault();
-              navigate(NEW_IN_SPOTLIGHTS[activeSpotlight]?.linkUrl || '/catalog');
+              navigate(spotlightSlides[activeSpotlight]?.linkUrl || '/catalog');
             }
           }}
           onTouchStart={(e) => {
@@ -564,16 +621,16 @@ const Home = () => {
             if (spotlightTouchStartXRef.current === null) return;
             const diff = e.changedTouches[0].clientX - spotlightTouchStartXRef.current;
             spotlightTouchStartXRef.current = null;
-            if (Math.abs(diff) < 40) return;
+            if (Math.abs(diff) < 40 || spotlightSlides.length <= 1) return;
             setActiveSpotlight((prev) =>
               diff < 0
-                ? (prev + 1) % NEW_IN_SPOTLIGHTS.length
-                : (prev - 1 + NEW_IN_SPOTLIGHTS.length) % NEW_IN_SPOTLIGHTS.length
+                ? (prev + 1) % spotlightSlides.length
+                : (prev - 1 + spotlightSlides.length) % spotlightSlides.length
             );
           }}
           className="w-full aspect-[16/8] md:aspect-[21/8] relative overflow-hidden bg-[#EAE6DF] border border-[#E5E0D8] group cursor-pointer"
         >
-          {NEW_IN_SPOTLIGHTS.map((item, idx) => {
+          {spotlightSlides.map((item, idx) => {
             const isActive = idx === activeSpotlight;
             return (
               <div
@@ -606,36 +663,40 @@ const Home = () => {
           })}
 
           {/* Spotlight Prev / Next Arrows */}
-          <button
-            type="button"
-            aria-label="Previous spotlight"
-            onClick={(e) => {
-              e.stopPropagation();
-              setActiveSpotlight(
-                (prev) =>
-                  (prev - 1 + NEW_IN_SPOTLIGHTS.length) % NEW_IN_SPOTLIGHTS.length
-              );
-            }}
-            className="hidden sm:flex absolute left-4 top-1/2 -translate-y-1/2 z-20 w-9 h-9 items-center justify-center bg-[#FAF9F6]/85 text-[#1A1A1A] hover:bg-[#FAF9F6] opacity-0 group-hover:opacity-100 transition-opacity"
-          >
-            <ChevronLeft className="w-4 h-4" strokeWidth={1.35} />
-          </button>
-          <button
-            type="button"
-            aria-label="Next spotlight"
-            onClick={(e) => {
-              e.stopPropagation();
-              setActiveSpotlight((prev) => (prev + 1) % NEW_IN_SPOTLIGHTS.length);
-            }}
-            className="hidden sm:flex absolute right-4 top-1/2 -translate-y-1/2 z-20 w-9 h-9 items-center justify-center bg-[#FAF9F6]/85 text-[#1A1A1A] hover:bg-[#FAF9F6] opacity-0 group-hover:opacity-100 transition-opacity"
-          >
-            <ChevronRight className="w-4 h-4" strokeWidth={1.35} />
-          </button>
+          {spotlightSlides.length > 1 && (
+            <>
+              <button
+                type="button"
+                aria-label="Previous spotlight"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setActiveSpotlight(
+                    (prev) =>
+                      (prev - 1 + spotlightSlides.length) % spotlightSlides.length
+                  );
+                }}
+                className="hidden sm:flex absolute left-4 top-1/2 -translate-y-1/2 z-20 w-9 h-9 items-center justify-center bg-[#FAF9F6]/85 text-[#1A1A1A] hover:bg-[#FAF9F6] opacity-0 group-hover:opacity-100 transition-opacity"
+              >
+                <ChevronLeft className="w-4 h-4" strokeWidth={1.35} />
+              </button>
+              <button
+                type="button"
+                aria-label="Next spotlight"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setActiveSpotlight((prev) => (prev + 1) % spotlightSlides.length);
+                }}
+                className="hidden sm:flex absolute right-4 top-1/2 -translate-y-1/2 z-20 w-9 h-9 items-center justify-center bg-[#FAF9F6]/85 text-[#1A1A1A] hover:bg-[#FAF9F6] opacity-0 group-hover:opacity-100 transition-opacity"
+              >
+                <ChevronRight className="w-4 h-4" strokeWidth={1.35} />
+              </button>
+            </>
+          )}
         </div>
 
         {/* Pagination Dots */}
         <div className="flex items-center justify-center gap-2.5 mt-5">
-          {NEW_IN_SPOTLIGHTS.map((item, idx) => (
+          {spotlightSlides.map((item, idx) => (
             <button
               key={item.id}
               type="button"
@@ -649,6 +710,8 @@ const Home = () => {
             />
           ))}
         </div>
+        </>
+        )}
       </section>
 
       {/* Section C: NEW ARRIVALS Product Carousel */}
