@@ -85,6 +85,14 @@ const App = () => {
           <Route path="/legal/privacy-policy" element={<PrivacyPolicy />} />
           <Route path="/legal/terms-of-service" element={<TermsOfService />} />
           <Route
+            path={`${ADMIN_PATH}/login`}
+            element={
+              <AdminRoute redirectAuthenticatedTo={ADMIN_PATH}>
+                <AdminDashboard />
+              </AdminRoute>
+            }
+          />
+          <Route
             path={ADMIN_PATH}
             element={
               <AdminRoute>
