@@ -161,6 +161,7 @@ export const ALL_SIZE_OPTIONS = [
   'XL',
   'XXL',
   'ONE SIZE',
+  '28',
   '30',
   '32',
   '34',
@@ -195,9 +196,12 @@ export const getProductSizes = (product) => {
     variantSizes.some((s) => preset.sizes.includes(s));
 
   const beltPreset = SIZE_PRESETS.find((p) => p.id === 'belts');
-  if (presetMatches(beltPreset)) {
-    const extras = variantSizes.filter((s) => !beltPreset.sizes.includes(s));
-    return [...beltPreset.sizes, ...extras];
+  if (presetMatches(beltPreset) || variantSizes.includes('28')) {
+    const base = variantSizes.includes('28')
+      ? ['28', ...beltPreset.sizes]
+      : [...beltPreset.sizes];
+    const extras = variantSizes.filter((s) => !base.includes(s));
+    return [...base, ...extras];
   }
 
   const footwearPreset = SIZE_PRESETS.find((p) => p.id === 'footwear');

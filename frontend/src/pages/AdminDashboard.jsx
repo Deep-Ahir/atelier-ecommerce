@@ -32,6 +32,69 @@ const ORDER_STATUSES = ['Placed', 'Packed', 'Shipped', 'Delivered', 'Cancelled']
 const PAYMENT_STATUSES = ['Pending', 'Paid', 'Failed', 'Refunded', 'Cancelled'];
 const DEPARTMENTS = ['Men', 'Women'];
 const CATEGORY_GROUPS = ['Topwear', 'Bottomwear & Outerwear', 'Accessories'];
+const LAST_SEEN_ORDER_TIME_KEY = 'atelier_admin_last_seen_order_time';
+const ACK_ORDER_IDS_KEY = 'atelier_admin_ack_order_ids';
+const PENDING_ALERT_STATUSES = new Set(['Placed', 'Confirmed', 'Processing']);
+
+const readLastSeenOrderTime = () => {
+  try {
+    return localStorage.getItem(LAST_SEEN_ORDER_TIME_KEY) || '0';
+  } catch {
+    return '0';
+  }
+};
+
+const readAcknowledgedOrderIds = () => {
+  try {
+    const raw = localStorage.getItem(ACK_ORDER_IDS_KEY);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? new Set(parsed.map(String)) : new Set();
+  } catch {
+    return new Set();
+  }
+};
+
+const formatRelativeTime = (dateInput) => {
+  const ts = new Date(dateInput).getTime();
+  if (Number.isNaN(ts)) return '';
+  const diffSeconds = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (diffSeconds < 60) return 'Just now';
+  const mins = Math.floor(diffSeconds / 60);
+  if (mins < 60) return `${mins} ${mins === 1 ? 'min' : 'mins'} ago`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours} ${hours === 1 ? 'hour' : 'hours'} ago`;
+  const days = Math.floor(hours / 24);
+  if (days < 7) return `${days} ${days === 1 ? 'day' : 'days'} ago`;
+  return new Date(ts).toLocaleDateString('en-IN', {
+    day: 'numeric',
+    month: 'short',
+  });
+};
+
+const isAccessoryCategory = (category) =>
+  /accessor|bag|wallet|sunglass|watch|scarf|scarves|perfume|belt|cap|hat|jewel/i.test(
+    String(category || '')
+  );
+
+const isFootwearCategory = (category) =>
+  /sneaker|footwear|shoe|boot|loafer|sandal/i.test(String(category || ''));
+
+const getDefaultSizesForCategory = (category) => {
+  if (isAccessoryCategory(category)) return ['ONE SIZE'];
+  if (isFootwearCategory(category)) return ['UK 7', 'UK 8', 'UK 9', 'UK 10'];
+  return ['S', 'M', 'L'];
+};
+
+const getCompositionPlaceholder = (category) => {
+  if (isAccessoryCategory(category)) {
+    return 'Handcrafted Italian Acetate • Polarized UV400 Lenses';
+  }
+  if (isFootwearCategory(category)) {
+    return 'Full-Grain Calfskin Upper • Natural Crepe Rubber Sole';
+  }
+  return '100% Belgian Linen / Virgin Wool. Dry clean recommended.';
+};
 
 const getPaymentBadgeClass = (status) => {
   const normalized = String(status || '').toUpperCase();
@@ -86,7 +149,13 @@ const AdminDashboard = () => {
   const [updatingPaymentId, setUpdatingPaymentId] = useState('');
   const [toastNotice, setToastNotice] = useState(null);
   const [bellOpen, setBellOpen] = useState(false);
-  const [orderAlerts, setOrderAlerts] = useState([]);
+  const [lastSeenOrderTime, setLastSeenOrderTime] = useState(() =>
+    readLastSeenOrderTime()
+  );
+  const [acknowledgedOrderIds, setAcknowledgedOrderIds] = useState(() =>
+    readAcknowledgedOrderIds()
+  );
+  const [highlightedOrderId, setHighlightedOrderId] = useState('');
   const seenOrderIdsRef = useRef(new Set());
   const hasSeededOrdersRef = useRef(false);
   const bellDropdownRef = useRef(null);
@@ -194,10 +263,72 @@ const AdminDashboard = () => {
     }
   };
 
-  const unreadAlertsCount = useMemo(
-    () => orderAlerts.filter((a) => a.unread).length,
-    [orderAlerts]
-  );
+  const unreadOrders = useMemo(() => {
+    const parsedLastSeen =
+      lastSeenOrderTime === '0'
+        ? 0
+        : new Date(lastSeenOrderTime).getTime() || 0;
+
+    return [...orders]
+      .filter((o) => {
+        if (!o?._id) return false;
+        if (acknowledgedOrderIds.has(String(o._id))) return false;
+        const createdMs = new Date(o.createdAt || 0).getTime();
+        if (parsedLastSeen === 0) {
+          return PENDING_ALERT_STATUSES.has(o.orderStatus);
+        }
+        return createdMs > parsedLastSeen;
+      })
+      .sort(
+        (a, b) =>
+          new Date(b.createdAt || 0).getTime() -
+          new Date(a.createdAt || 0).getTime()
+      )
+      .map((o) => ({
+        _id: o._id,
+        shortRef: `#ATL-${String(o._id).slice(-4).toUpperCase()}`,
+        customerName:
+          o.shippingAddress?.fullName || o.user?.name || 'Client',
+        city: o.shippingAddress?.city || '',
+        itemCount: (o.items || []).reduce(
+          (sum, item) => sum + (Number(item.quantity) || 1),
+          0
+        ),
+        totalAmount: o.totalAmount,
+        paymentMethod: o.paymentMethod,
+        orderStatus: o.orderStatus,
+        createdAt: o.createdAt,
+      }));
+  }, [orders, lastSeenOrderTime, acknowledgedOrderIds]);
+
+  const handleMarkOrderAsSeen = (orderId) => {
+    const idStr = String(orderId);
+    setAcknowledgedOrderIds((prev) => {
+      const next = new Set(prev);
+      next.add(idStr);
+      try {
+        localStorage.setItem(
+          ACK_ORDER_IDS_KEY,
+          JSON.stringify(Array.from(next).slice(-100))
+        );
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  };
+
+  const handleMarkAllOrdersRead = () => {
+    const nowIso = new Date().toISOString();
+    setLastSeenOrderTime(nowIso);
+    setAcknowledgedOrderIds(new Set());
+    try {
+      localStorage.setItem(LAST_SEEN_ORDER_TIME_KEY, nowIso);
+      localStorage.removeItem(ACK_ORDER_IDS_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+  };
 
   const fetchData = async () => {
     setLoading(true);
@@ -255,26 +386,12 @@ const AdminDashboard = () => {
         if (newlyArrived.length > 0) {
           newlyArrived.forEach((o) => seenOrderIdsRef.current.add(String(o._id)));
 
-          const newEntries = newlyArrived.map((o) => ({
-            _id: o._id,
-            shortRef: `#ATL-${String(o._id).slice(-4).toUpperCase()}`,
-            customerName:
-              o.shippingAddress?.fullName || o.user?.name || 'Client',
-            city: o.shippingAddress?.city || '',
-            totalAmount: o.totalAmount,
-            paymentMethod: o.paymentMethod,
-            paymentStatus: o.paymentStatus,
-            createdAt: o.createdAt,
-            unread: true,
-          }));
-
-          setOrderAlerts((prev) => [...newEntries, ...prev].slice(0, 15));
-
-          const first = newEntries[0];
+          const first = newlyArrived[0];
+          const firstRef = `#ATL-${String(first._id).slice(-4).toUpperCase()}`;
           const noticeText =
-            newEntries.length === 1
-              ? `New Order ${first.shortRef} — ${formatINR(first.totalAmount)}`
-              : `${newEntries.length} New Orders — Latest ${first.shortRef} (${formatINR(
+            newlyArrived.length === 1
+              ? `New Order ${firstRef} — ${formatINR(first.totalAmount)}`
+              : `${newlyArrived.length} New Orders — Latest ${firstRef} (${formatINR(
                   first.totalAmount
                 )})`;
           showToast(noticeText);
@@ -285,7 +402,7 @@ const AdminDashboard = () => {
       }
     };
 
-    const intervalId = setInterval(pollOrders, 20000);
+    const intervalId = setInterval(pollOrders, 15000);
     return () => clearInterval(intervalId);
   }, []);
 
@@ -770,6 +887,7 @@ const AdminDashboard = () => {
       categories.find((c) => c.parentDepartment === defaultDept)?.name ||
       'Outerwear';
     const defaultColor = paletteColors[0] || { name: 'Obsidian', hex: '#1A1A1A' };
+    const defaultSizes = getDefaultSizesForCategory(firstCat);
     setEditingProductId(null);
     setProductForm({
       ...EMPTY_PRODUCT_FORM,
@@ -783,10 +901,12 @@ const AdminDashboard = () => {
           pendingUrl: '',
         },
       ],
-      variants: [
-        { color: defaultColor.name, colorHex: defaultColor.hex, size: 'S', stock: 5 },
-        { color: defaultColor.name, colorHex: defaultColor.hex, size: 'M', stock: 8 },
-      ],
+      variants: defaultSizes.map((size) => ({
+        color: defaultColor.name,
+        colorHex: defaultColor.hex,
+        size,
+        stock: 5,
+      })),
     });
     setSelectedFiles([]);
     setUploadingColorIdx(null);
@@ -1005,83 +1125,119 @@ const AdminDashboard = () => {
     });
   };
 
-  const handleApplySizePreset = (presetSizes) => {
-    const resolvedBulkStock =
-      bulkVariantStock === '' ||
-      bulkVariantStock === null ||
-      bulkVariantStock === undefined ||
-      Number.isNaN(Number(bulkVariantStock))
-        ? 5
-        : Math.max(0, Number(bulkVariantStock));
+  const resolveBulkStockValue = () =>
+    bulkVariantStock === '' ||
+    bulkVariantStock === null ||
+    bulkVariantStock === undefined ||
+    Number.isNaN(Number(bulkVariantStock))
+      ? 5
+      : Math.max(0, Number(bulkVariantStock));
 
-    setProductForm((prev) => {
-      const colorMap = new Map();
+  const buildVariantsForSizes = (prevForm, targetSizes, defaultStock) => {
+    const colorMap = new Map();
 
-      (prev.colorVariants || []).forEach((cv) => {
-        const cn = String(cv.colorName || '').trim();
+    (prevForm.colorVariants || []).forEach((cv) => {
+      const cn = String(cv.colorName || '').trim();
+      if (cn && !colorMap.has(cn.toLowerCase())) {
+        colorMap.set(cn.toLowerCase(), {
+          colorName: cn,
+          colorHex: cv.colorHex || '#1A1A1A',
+        });
+      }
+    });
+
+    if (colorMap.size === 0) {
+      (prevForm.variants || []).forEach((v) => {
+        const cn = String(v.color || '').trim();
         if (cn && !colorMap.has(cn.toLowerCase())) {
           colorMap.set(cn.toLowerCase(), {
             colorName: cn,
-            colorHex: cv.colorHex || '#1A1A1A',
+            colorHex: v.colorHex || '#1A1A1A',
           });
         }
       });
+    }
 
-      if (colorMap.size === 0) {
-        (prev.variants || []).forEach((v) => {
-          const cn = String(v.color || '').trim();
-          if (cn && !colorMap.has(cn.toLowerCase())) {
-            colorMap.set(cn.toLowerCase(), {
-              colorName: cn,
-              colorHex: v.colorHex || '#1A1A1A',
-            });
-          }
-        });
-      }
-
-      if (colorMap.size === 0) {
-        const defaultCol = paletteColors[0] || {
-          name: 'Obsidian',
-          hex: '#1A1A1A',
-        };
-        colorMap.set(defaultCol.name.toLowerCase(), {
-          colorName: defaultCol.name,
-          colorHex: defaultCol.hex,
-        });
-      }
-
-      const existingStockMap = new Map();
-      (prev.variants || []).forEach((v) => {
-        const key = `${String(v.color || '').trim().toLowerCase()}::${String(
-          v.size || ''
-        )
-          .trim()
-          .toUpperCase()}`;
-        existingStockMap.set(key, Number(v.stock));
-      });
-
-      const nextVariants = [];
-      colorMap.forEach(({ colorName, colorHex }) => {
-        presetSizes.forEach((sizeOption) => {
-          const cleanSize = String(sizeOption).trim().toUpperCase();
-          const key = `${colorName.toLowerCase()}::${cleanSize}`;
-          const prevStock = existingStockMap.get(key);
-          nextVariants.push({
-            color: colorName,
-            colorHex,
-            size: cleanSize,
-            stock:
-              prevStock !== undefined && !Number.isNaN(prevStock)
-                ? prevStock
-                : resolvedBulkStock,
-          });
-        });
-      });
-
-      return {
-        ...prev,
-        variants: nextVariants,
+    if (colorMap.size === 0) {
+      const defaultCol = paletteColors[0] || {
+        name: 'Obsidian',
+        hex: '#1A1A1A',
       };
+      colorMap.set(defaultCol.name.toLowerCase(), {
+        colorName: defaultCol.name,
+        colorHex: defaultCol.hex,
+      });
+    }
+
+    const existingStockMap = new Map();
+    (prevForm.variants || []).forEach((v) => {
+      const key = `${String(v.color || '').trim().toLowerCase()}::${String(
+        v.size || ''
+      )
+        .trim()
+        .toUpperCase()}`;
+      existingStockMap.set(key, Number(v.stock));
+    });
+
+    const nextVariants = [];
+    colorMap.forEach(({ colorName, colorHex }) => {
+      targetSizes.forEach((sizeOption) => {
+        const cleanSize = String(sizeOption).trim().toUpperCase();
+        const key = `${colorName.toLowerCase()}::${cleanSize}`;
+        const prevStock = existingStockMap.get(key);
+        nextVariants.push({
+          color: colorName,
+          colorHex,
+          size: cleanSize,
+          stock:
+            prevStock !== undefined && !Number.isNaN(prevStock)
+              ? prevStock
+              : defaultStock,
+        });
+      });
+    });
+
+    return nextVariants;
+  };
+
+  const handleApplySizePreset = (presetSizes) => {
+    const resolvedBulkStock = resolveBulkStockValue();
+    setProductForm((prev) => ({
+      ...prev,
+      variants: buildVariantsForSizes(prev, presetSizes, resolvedBulkStock),
+    }));
+  };
+
+  const applyCategoryChange = (nextDept, nextCategory) => {
+    const resolvedBulkStock = resolveBulkStockValue();
+    setProductForm((prev) => {
+      const updated = {
+        ...prev,
+        ...(nextDept !== undefined ? { department: nextDept } : {}),
+        category: nextCategory,
+      };
+
+      if (editingProductId) {
+        return updated;
+      }
+
+      const targetSizes = getDefaultSizesForCategory(nextCategory);
+      const isAccOrShoe =
+        isAccessoryCategory(nextCategory) || isFootwearCategory(nextCategory);
+      const hadNonApparelSizes = (prev.variants || []).some((v) => {
+        const sz = String(v.size || '').trim().toUpperCase();
+        return sz === 'ONE SIZE' || sz.startsWith('UK ') || /^\d{2}$/.test(sz);
+      });
+
+      if (isAccOrShoe || hadNonApparelSizes) {
+        updated.variants = buildVariantsForSizes(
+          prev,
+          targetSizes,
+          resolvedBulkStock
+        );
+      }
+
+      return updated;
     });
   };
 
@@ -1524,7 +1680,7 @@ const AdminDashboard = () => {
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            {/* Live New Order Notification Bell */}
+            {/* Live & Offline Unread Order Notification Bell */}
             <div className="relative" ref={bellDropdownRef}>
               <button
                 type="button"
@@ -1533,9 +1689,9 @@ const AdminDashboard = () => {
                 className="relative w-11 h-11 border border-[#E5E0D8] bg-[#FFFFFF] hover:border-[#1A1A1A] text-[#1A1A1A] flex items-center justify-center transition-colors"
               >
                 <Bell className="w-4 h-4" strokeWidth={1.35} />
-                {unreadAlertsCount > 0 && (
+                {unreadOrders.length > 0 && (
                   <span className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1 bg-[#1A1A1A] text-[#FAF9F6] font-caption text-[10px] tabular-nums flex items-center justify-center">
-                    {unreadAlertsCount > 99 ? '99+' : unreadAlertsCount}
+                    {unreadOrders.length > 99 ? '99+' : unreadOrders.length}
                   </span>
                 )}
               </button>
@@ -1544,16 +1700,12 @@ const AdminDashboard = () => {
                 <div className="absolute left-0 sm:left-auto sm:right-0 mt-2 w-80 sm:w-96 bg-[#FFFFFF] border border-[#1A1A1A] shadow-sm z-40">
                   <div className="px-4 py-3 border-b border-[#E5E0D8] flex items-center justify-between bg-[#FAF9F6]">
                     <span className="font-caption uppercase tracking-[0.16em] text-[#1A1A1A]">
-                      New Order Alerts ({unreadAlertsCount})
+                      New Order Alerts ({unreadOrders.length})
                     </span>
-                    {orderAlerts.length > 0 && unreadAlertsCount > 0 && (
+                    {unreadOrders.length > 0 && (
                       <button
                         type="button"
-                        onClick={() =>
-                          setOrderAlerts((prev) =>
-                            prev.map((a) => ({ ...a, unread: false }))
-                          )
-                        }
+                        onClick={handleMarkAllOrdersRead}
                         className="font-caption uppercase tracking-[0.12em] text-[#666666] hover:text-[#1A1A1A] underline"
                       >
                         Mark all as read
@@ -1561,44 +1713,40 @@ const AdminDashboard = () => {
                     )}
                   </div>
 
-                  {orderAlerts.length === 0 ? (
+                  {unreadOrders.length === 0 ? (
                     <div className="px-5 py-8 text-center">
                       <p className="font-body-md text-[#666666] text-xs">
-                        Live order monitoring active (20s interval). New incoming
-                        orders will appear here.
+                        All orders reviewed. Live monitoring active (15s
+                        interval).
                       </p>
                     </div>
                   ) : (
                     <div className="divide-y divide-[#E5E0D8] max-h-80 overflow-y-auto">
-                      {orderAlerts.map((alert) => (
+                      {unreadOrders.map((alert) => (
                         <button
                           key={alert._id}
                           type="button"
                           onClick={() => {
-                            setOrderAlerts((prev) =>
-                              prev.map((a) =>
-                                a._id === alert._id ? { ...a, unread: false } : a
-                              )
-                            );
+                            handleMarkOrderAsSeen(alert._id);
+                            setHighlightedOrderId(String(alert._id));
                             setActiveTab('orders');
                             setOrderFilter('All');
-                            setSearchQuery(alert._id.slice(-4).toUpperCase());
+                            setSearchQuery(
+                              String(alert._id).slice(-4).toUpperCase()
+                            );
                             setBellOpen(false);
                           }}
-                          className={`w-full text-left px-4 py-3 hover:bg-[#FAF9F6] transition-colors flex items-start justify-between gap-3 ${
-                            alert.unread ? 'bg-[#FAF9F6]/70' : 'bg-[#FFFFFF]'
-                          }`}
+                          className="w-full text-left px-4 py-3 bg-[#FAF9F6]/70 hover:bg-[#FAF9F6] transition-colors flex items-start justify-between gap-3"
                         >
                           <div className="min-w-0">
                             <div className="flex items-center gap-2">
-                              {alert.unread && (
-                                <span className="w-1.5 h-1.5 rounded-full bg-[#1A1A1A] shrink-0" />
-                              )}
+                              <span className="w-1.5 h-1.5 rounded-full bg-[#1A1A1A] shrink-0" />
                               <span className="font-caption uppercase tracking-[0.14em] text-[#1A1A1A] font-medium">
                                 {alert.shortRef}
                               </span>
                               <span className="font-caption uppercase tracking-[0.1em] text-[#666666]">
-                                {String(alert.paymentMethod || '').toUpperCase()}
+                                {alert.itemCount}{' '}
+                                {alert.itemCount === 1 ? 'item' : 'items'}
                               </span>
                             </div>
                             <p className="font-body-md text-xs text-[#444748] truncate mt-0.5">
@@ -1611,10 +1759,7 @@ const AdminDashboard = () => {
                               {formatINR(alert.totalAmount)}
                             </span>
                             <span className="font-caption text-[10px] text-[#666666]">
-                              {new Date(alert.createdAt).toLocaleTimeString(
-                                'en-IN',
-                                { hour: '2-digit', minute: '2-digit' }
-                              )}
+                              {formatRelativeTime(alert.createdAt)}
                             </span>
                           </div>
                         </button>
@@ -2587,7 +2732,14 @@ const AdminDashboard = () => {
                   </thead>
                   <tbody className="divide-y divide-[#E5E0D8] font-body-md">
                     {filteredOrders.map((order) => (
-                      <tr key={order._id} className="hover:bg-[#FAF9F6]">
+                      <tr
+                        key={order._id}
+                        className={`hover:bg-[#FAF9F6] transition-colors ${
+                          highlightedOrderId === String(order._id)
+                            ? 'bg-[#FAF9F6] border-l-2 border-l-[#1A1A1A]'
+                            : ''
+                        }`}
+                      >
                         <td className="py-4 px-6 font-caption uppercase tracking-[0.12em] text-[#1A1A1A]">
                           #ATL-{order._id.slice(-4).toUpperCase()}
                         </td>
@@ -2817,11 +2969,7 @@ const AdminDashboard = () => {
                       const nextCats = categories.filter(
                         (c) => c.parentDepartment === nextDept
                       );
-                      setProductForm({
-                        ...productForm,
-                        department: nextDept,
-                        category: nextCats[0]?.name || '',
-                      });
+                      applyCategoryChange(nextDept, nextCats[0]?.name || '');
                     }}
                     className="w-full bg-transparent border-b border-[#E5E0D8] focus:border-[#1A1A1A] py-2 font-body-md focus:outline-none"
                   >
@@ -2840,7 +2988,7 @@ const AdminDashboard = () => {
                     required
                     value={productForm.category}
                     onChange={(e) =>
-                      setProductForm({ ...productForm, category: e.target.value })
+                      applyCategoryChange(undefined, e.target.value)
                     }
                     className="w-full bg-transparent border-b border-[#E5E0D8] focus:border-[#1A1A1A] py-2 font-body-md focus:outline-none"
                   >
@@ -2924,7 +3072,7 @@ const AdminDashboard = () => {
                       compositionAndCare: e.target.value,
                     })
                   }
-                  placeholder="100% Double-Faced Virgin Wool. Dry clean only."
+                  placeholder={getCompositionPlaceholder(productForm.category)}
                   className="w-full bg-transparent border-b border-[#E5E0D8] focus:border-[#1A1A1A] py-2 font-body-md focus:outline-none"
                 />
               </div>
@@ -3285,6 +3433,13 @@ const AdminDashboard = () => {
                               name: 'Obsidian',
                               hex: '#1A1A1A',
                             };
+                        const defaultRowSize = isAccessoryCategory(
+                          productForm.category
+                        )
+                          ? 'ONE SIZE'
+                          : isFootwearCategory(productForm.category)
+                          ? 'UK 8'
+                          : 'L';
                         setProductForm({
                           ...productForm,
                           variants: [
@@ -3292,8 +3447,8 @@ const AdminDashboard = () => {
                             {
                               color: defaultColor.name,
                               colorHex: defaultColor.hex,
-                              size: 'L',
-                              stock: 5,
+                              size: defaultRowSize,
+                              stock: resolveBulkStockValue(),
                             },
                           ],
                         });
