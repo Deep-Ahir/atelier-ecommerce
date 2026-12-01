@@ -585,7 +585,7 @@ const Home = () => {
         </div>
       </section>
 
-      {/* Section B: NEW IN Editorial Spotlight Carousel */}
+      {/* Section B: NEW IN — 3-Column Editorial Lookbook Spotlight */}
       <section className="w-full px-5 lg:px-12 py-12 sm:py-16">
         <div className="text-center mb-8">
           <span className="font-caption uppercase tracking-[0.22em] text-[#666666] block mb-1.5">
@@ -597,120 +597,132 @@ const Home = () => {
         </div>
 
         {loading && allProducts.length === 0 ? (
-          <div
-            aria-label="Loading seasonal highlights"
-            className="w-full aspect-[16/8] md:aspect-[21/8] bg-[#EAE5DD] border border-[#E5E0D8] animate-pulse"
-          />
-        ) : (
-        <>
-        <div
-          role="button"
-          tabIndex={0}
-          aria-label={spotlightSlides[activeSpotlight]?.title}
-          onClick={() => navigate(spotlightSlides[activeSpotlight]?.linkUrl || '/catalog')}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              navigate(spotlightSlides[activeSpotlight]?.linkUrl || '/catalog');
-            }
-          }}
-          onTouchStart={(e) => {
-            spotlightTouchStartXRef.current = e.touches[0].clientX;
-          }}
-          onTouchEnd={(e) => {
-            if (spotlightTouchStartXRef.current === null) return;
-            const diff = e.changedTouches[0].clientX - spotlightTouchStartXRef.current;
-            spotlightTouchStartXRef.current = null;
-            if (Math.abs(diff) < 40 || spotlightSlides.length <= 1) return;
-            setActiveSpotlight((prev) =>
-              diff < 0
-                ? (prev + 1) % spotlightSlides.length
-                : (prev - 1 + spotlightSlides.length) % spotlightSlides.length
-            );
-          }}
-          className="w-full aspect-[16/8] md:aspect-[21/8] relative overflow-hidden bg-[#EAE6DF] border border-[#E5E0D8] group cursor-pointer"
-        >
-          {spotlightSlides.map((item, idx) => {
-            const isActive = idx === activeSpotlight;
-            return (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {[1, 2, 3].map((n) => (
               <div
-                key={item.id}
-                aria-hidden={!isActive}
-                className={`absolute inset-0 transition-opacity duration-700 ease-in-out ${
-                  isActive ? 'opacity-100 z-10' : 'opacity-0 z-0 pointer-events-none'
+                key={n}
+                aria-label="Loading seasonal highlights"
+                className={`aspect-[3/4] w-full bg-[#EAE5DD] border border-[#E5E0D8] animate-pulse ${
+                  n > 1 ? 'hidden md:block' : ''
                 }`}
-              >
-                <img
-                  src={item.imageUrl}
-                  alt={item.title}
-                  onError={handleImageError}
-                  className="w-full h-full object-cover object-center bg-[#EAE6DF]"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/35 to-black/25 pointer-events-none" />
-                <div className="absolute inset-0 z-20 flex flex-col items-center justify-center text-center px-6 pointer-events-none">
-                  <span className="font-caption uppercase tracking-[0.26em] text-white/85 mb-2">
-                    {item.eyebrow}
-                  </span>
-                  <h3 className="font-serif text-2xl sm:text-4xl lg:text-5xl text-white uppercase tracking-[0.04em] leading-tight">
-                    {item.title}
-                  </h3>
-                  <p className="font-caption uppercase tracking-[0.18em] text-white/85 mt-3 max-w-xl">
-                    {item.subtitle}
-                  </p>
-                </div>
-              </div>
-            );
-          })}
+              />
+            ))}
+          </div>
+        ) : (
+          <>
+            {/* Desktop: 3-Column Side-by-Side Portrait Lookbook Grid */}
+            <div className="hidden md:grid md:grid-cols-3 gap-6">
+              {spotlightSlides.map((item) => (
+                <Link
+                  key={item.id}
+                  to={item.linkUrl || '/catalog'}
+                  className="group relative aspect-[3/4] w-full overflow-hidden bg-[#EAE6DF] border border-[#E5E0D8] block"
+                >
+                  <img
+                    src={item.imageUrl}
+                    alt={item.title}
+                    onError={handleImageError}
+                    className="w-full h-full object-cover object-top bg-[#EAE6DF] transition-transform duration-700 ease-out group-hover:scale-105"
+                  />
+                  <div className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-black/80 via-black/35 to-transparent pointer-events-none" />
+                  <div className="absolute inset-x-0 bottom-0 z-10 p-6 flex flex-col justify-end text-left pointer-events-none">
+                    <span className="font-caption uppercase tracking-[0.22em] text-white/85 mb-1.5">
+                      {item.eyebrow}
+                    </span>
+                    <h3 className="font-serif text-xl lg:text-2xl text-white uppercase tracking-[0.04em] leading-snug">
+                      {item.title}
+                    </h3>
+                    <p className="font-caption uppercase tracking-[0.16em] text-white/85 mt-2">
+                      {item.subtitle}
+                    </p>
+                  </div>
+                </Link>
+              ))}
+            </div>
 
-          {/* Spotlight Prev / Next Arrows */}
-          {spotlightSlides.length > 1 && (
-            <>
-              <button
-                type="button"
-                aria-label="Previous spotlight"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setActiveSpotlight(
-                    (prev) =>
-                      (prev - 1 + spotlightSlides.length) % spotlightSlides.length
+            {/* Mobile: Swipeable Single-Card Portrait Lookbook Carousel */}
+            <div className="md:hidden">
+              <div
+                role="button"
+                tabIndex={0}
+                aria-label={spotlightSlides[activeSpotlight]?.title}
+                onClick={() =>
+                  navigate(spotlightSlides[activeSpotlight]?.linkUrl || '/catalog')
+                }
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    navigate(spotlightSlides[activeSpotlight]?.linkUrl || '/catalog');
+                  }
+                }}
+                onTouchStart={(e) => {
+                  spotlightTouchStartXRef.current = e.touches[0].clientX;
+                }}
+                onTouchEnd={(e) => {
+                  if (spotlightTouchStartXRef.current === null) return;
+                  const diff =
+                    e.changedTouches[0].clientX - spotlightTouchStartXRef.current;
+                  spotlightTouchStartXRef.current = null;
+                  if (Math.abs(diff) < 40 || spotlightSlides.length <= 1) return;
+                  setActiveSpotlight((prev) =>
+                    diff < 0
+                      ? (prev + 1) % spotlightSlides.length
+                      : (prev - 1 + spotlightSlides.length) % spotlightSlides.length
                   );
                 }}
-                className="hidden sm:flex absolute left-4 top-1/2 -translate-y-1/2 z-20 w-9 h-9 items-center justify-center bg-[#FAF9F6]/85 text-[#1A1A1A] hover:bg-[#FAF9F6] opacity-0 group-hover:opacity-100 transition-opacity"
+                className="relative aspect-[3/4] w-full overflow-hidden bg-[#EAE6DF] border border-[#E5E0D8] group cursor-pointer"
               >
-                <ChevronLeft className="w-4 h-4" strokeWidth={1.35} />
-              </button>
-              <button
-                type="button"
-                aria-label="Next spotlight"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setActiveSpotlight((prev) => (prev + 1) % spotlightSlides.length);
-                }}
-                className="hidden sm:flex absolute right-4 top-1/2 -translate-y-1/2 z-20 w-9 h-9 items-center justify-center bg-[#FAF9F6]/85 text-[#1A1A1A] hover:bg-[#FAF9F6] opacity-0 group-hover:opacity-100 transition-opacity"
-              >
-                <ChevronRight className="w-4 h-4" strokeWidth={1.35} />
-              </button>
-            </>
-          )}
-        </div>
+                {spotlightSlides.map((item, idx) => {
+                  const isActive = idx === activeSpotlight;
+                  return (
+                    <div
+                      key={item.id}
+                      aria-hidden={!isActive}
+                      className={`absolute inset-0 transition-opacity duration-700 ease-in-out ${
+                        isActive ? 'opacity-100 z-10' : 'opacity-0 z-0 pointer-events-none'
+                      }`}
+                    >
+                      <img
+                        src={item.imageUrl}
+                        alt={item.title}
+                        onError={handleImageError}
+                        className="w-full h-full object-cover object-top bg-[#EAE6DF] transition-transform duration-700 ease-out group-hover:scale-105"
+                      />
+                      <div className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-black/80 via-black/35 to-transparent pointer-events-none" />
+                      <div className="absolute inset-x-0 bottom-0 z-20 p-6 flex flex-col justify-end text-left pointer-events-none">
+                        <span className="font-caption uppercase tracking-[0.22em] text-white/85 mb-1.5">
+                          {item.eyebrow}
+                        </span>
+                        <h3 className="font-serif text-2xl text-white uppercase tracking-[0.04em] leading-snug">
+                          {item.title}
+                        </h3>
+                        <p className="font-caption uppercase tracking-[0.16em] text-white/85 mt-2">
+                          {item.subtitle}
+                        </p>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
 
-        {/* Pagination Dots */}
-        <div className="flex items-center justify-center gap-2.5 mt-5">
-          {spotlightSlides.map((item, idx) => (
-            <button
-              key={item.id}
-              type="button"
-              aria-label={`View ${item.title}`}
-              onClick={() => setActiveSpotlight(idx)}
-              className={`h-2 rounded-full transition-all duration-300 ${
-                idx === activeSpotlight
-                  ? 'w-7 bg-[#1A1A1A]'
-                  : 'w-2 bg-[#D3CEC5] hover:bg-[#666666]'
-              }`}
-            />
-          ))}
-        </div>
-        </>
+              {/* Mobile Pagination Dots */}
+              <div className="flex items-center justify-center gap-2.5 mt-5">
+                {spotlightSlides.map((item, idx) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    aria-label={`View ${item.title}`}
+                    onClick={() => setActiveSpotlight(idx)}
+                    className={`h-2 rounded-full transition-all duration-300 ${
+                      idx === activeSpotlight
+                        ? 'w-7 bg-[#1A1A1A]'
+                        : 'w-2 bg-[#D3CEC5] hover:bg-[#666666]'
+                    }`}
+                  />
+                ))}
+              </div>
+            </div>
+          </>
         )}
       </section>
 
