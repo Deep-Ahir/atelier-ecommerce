@@ -60,7 +60,7 @@ const normalizeVariants = async (variants = [], existingPaletteMap = null) => {
     return {
       color: cleanColor,
       colorHex: resolveColorHex(cleanColor, v.colorHex || dbHex),
-      size: v.size,
+      size: String(v.size || '').trim().toUpperCase(),
       stock: Number(v.stock) || 0,
     };
   });

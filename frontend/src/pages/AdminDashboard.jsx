@@ -18,7 +18,15 @@ import {
 } from 'lucide-react';
 import api from '../utils/api';
 import { useAuth } from '../context/AuthContext';
-import { ALL_SIZES, formatINR, getTotalStock, handleImageError, PLACEHOLDER_IMAGE_URL } from '../utils/format';
+import {
+  ALL_SIZES,
+  ALL_SIZE_OPTIONS,
+  formatINR,
+  getTotalStock,
+  handleImageError,
+  PLACEHOLDER_IMAGE_URL,
+  SIZE_PRESETS,
+} from '../utils/format';
 
 const ORDER_STATUSES = ['Placed', 'Packed', 'Shipped', 'Delivered', 'Cancelled'];
 const PAYMENT_STATUSES = ['Pending', 'Paid', 'Failed', 'Refunded', 'Cancelled'];
@@ -997,6 +1005,86 @@ const AdminDashboard = () => {
     });
   };
 
+  const handleApplySizePreset = (presetSizes) => {
+    const resolvedBulkStock =
+      bulkVariantStock === '' ||
+      bulkVariantStock === null ||
+      bulkVariantStock === undefined ||
+      Number.isNaN(Number(bulkVariantStock))
+        ? 5
+        : Math.max(0, Number(bulkVariantStock));
+
+    setProductForm((prev) => {
+      const colorMap = new Map();
+
+      (prev.colorVariants || []).forEach((cv) => {
+        const cn = String(cv.colorName || '').trim();
+        if (cn && !colorMap.has(cn.toLowerCase())) {
+          colorMap.set(cn.toLowerCase(), {
+            colorName: cn,
+            colorHex: cv.colorHex || '#1A1A1A',
+          });
+        }
+      });
+
+      if (colorMap.size === 0) {
+        (prev.variants || []).forEach((v) => {
+          const cn = String(v.color || '').trim();
+          if (cn && !colorMap.has(cn.toLowerCase())) {
+            colorMap.set(cn.toLowerCase(), {
+              colorName: cn,
+              colorHex: v.colorHex || '#1A1A1A',
+            });
+          }
+        });
+      }
+
+      if (colorMap.size === 0) {
+        const defaultCol = paletteColors[0] || {
+          name: 'Obsidian',
+          hex: '#1A1A1A',
+        };
+        colorMap.set(defaultCol.name.toLowerCase(), {
+          colorName: defaultCol.name,
+          colorHex: defaultCol.hex,
+        });
+      }
+
+      const existingStockMap = new Map();
+      (prev.variants || []).forEach((v) => {
+        const key = `${String(v.color || '').trim().toLowerCase()}::${String(
+          v.size || ''
+        )
+          .trim()
+          .toUpperCase()}`;
+        existingStockMap.set(key, Number(v.stock));
+      });
+
+      const nextVariants = [];
+      colorMap.forEach(({ colorName, colorHex }) => {
+        presetSizes.forEach((sizeOption) => {
+          const cleanSize = String(sizeOption).trim().toUpperCase();
+          const key = `${colorName.toLowerCase()}::${cleanSize}`;
+          const prevStock = existingStockMap.get(key);
+          nextVariants.push({
+            color: colorName,
+            colorHex,
+            size: cleanSize,
+            stock:
+              prevStock !== undefined && !Number.isNaN(prevStock)
+                ? prevStock
+                : resolvedBulkStock,
+          });
+        });
+      });
+
+      return {
+        ...prev,
+        variants: nextVariants,
+      };
+    });
+  };
+
   const handleUploadColorFiles = async (colorIdx, fileList) => {
     const files = Array.from(fileList || []);
     if (files.length === 0) return;
@@ -1077,7 +1165,7 @@ const AdminDashboard = () => {
         syncedVariants.push({
           color: cv.colorName,
           colorHex: cv.colorHex,
-          size: 'M',
+          size: syncedVariants[0]?.size || 'M',
           stock: 5,
         });
         variantColorSet.add(cv.colorName.toLowerCase());
@@ -3217,6 +3305,41 @@ const AdminDashboard = () => {
                   </div>
                 </div>
 
+                {/* Quick Size Presets */}
+                <div className="mb-3 p-3 bg-[#FAF9F6] border border-[#E5E0D8] flex flex-wrap items-center gap-2">
+                  <span className="font-caption uppercase tracking-[0.14em] text-[#666666] mr-1">
+                    Size Presets:
+                  </span>
+                  {SIZE_PRESETS.map((preset) => {
+                    const currentSizes = Array.from(
+                      new Set(
+                        (productForm.variants || []).map((v) =>
+                          String(v.size || '').trim().toUpperCase()
+                        )
+                      )
+                    );
+                    const isActivePreset =
+                      currentSizes.length === preset.sizes.length &&
+                      preset.sizes.every((s) => currentSizes.includes(s));
+
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => handleApplySizePreset(preset.sizes)}
+                        className={`px-3 py-1.5 border font-caption uppercase tracking-[0.12em] text-[11px] transition-colors ${
+                          isActivePreset
+                            ? 'border-[#1A1A1A] bg-[#1A1A1A] text-[#FAF9F6]'
+                            : 'border-[#E5E0D8] bg-[#FFFFFF] text-[#1A1A1A] hover:border-[#1A1A1A]'
+                        }`}
+                      >
+                        {preset.label}{' '}
+                        <span className="opacity-70">({preset.subtitle})</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
                 <div className="space-y-2.5 max-h-52 overflow-y-auto pr-1">
                   {productForm.variants.map((v, idx) => {
                     const combinedMap = new Map();
@@ -3301,7 +3424,10 @@ const AdminDashboard = () => {
                             className="bg-[#FFFFFF] border border-[#E5E0D8] px-2.5 py-1.5 text-xs focus:border-[#1A1A1A] focus:outline-none"
                           >
                             <option value="ALL">ALL (XS–XL)</option>
-                            {ALL_SIZES.map((s) => (
+                            {(ALL_SIZE_OPTIONS.includes(v.size)
+                              ? ALL_SIZE_OPTIONS
+                              : [v.size, ...ALL_SIZE_OPTIONS].filter(Boolean)
+                            ).map((s) => (
                               <option key={s} value={s}>
                                 {s}
                               </option>

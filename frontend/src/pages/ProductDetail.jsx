@@ -13,10 +13,10 @@ import {
 } from 'lucide-react';
 import api from '../utils/api';
 import {
-  ALL_SIZES,
   formatINR,
   getColorGalleryImages,
   getProductColorOptions,
+  getProductSizes,
   handleImageError,
   PLACEHOLDER_IMAGE_URL,
 } from '../utils/format';
@@ -133,7 +133,12 @@ const ProductDetail = () => {
           getColorGalleryImages(prod, initialColor, initialHex)
         );
         setActiveImageIndex(0);
-        setSelectedSize(matchingSizeVariant?.size || '');
+        const productSizeList = getProductSizes(prod);
+        const isOnlyOneSize =
+          productSizeList.length === 1 && productSizeList[0] === 'ONE SIZE';
+        setSelectedSize(
+          isOnlyOneSize ? 'ONE SIZE' : matchingSizeVariant?.size || ''
+        );
 
         recordRecentlyViewed(prod);
 
@@ -182,18 +187,22 @@ const ProductDetail = () => {
     );
   }, [currentGalleryImages, product, selectedColor, selectedColorOption]);
 
+  const productSizes = useMemo(() => getProductSizes(product), [product]);
+  const isSingleOneSize =
+    productSizes.length === 1 && productSizes[0] === 'ONE SIZE';
+
   const sizeAvailability = useMemo(() => {
     const map = {};
-    ALL_SIZES.forEach((s) => {
+    productSizes.forEach((s) => {
       const match = product?.variants?.find(
         (v) =>
           v.color.toLowerCase() === String(selectedColor || '').toLowerCase() &&
-          v.size === s
+          String(v.size || '').trim().toUpperCase() === s
       );
       map[s] = match ? match.stock : 0;
     });
     return map;
-  }, [product, selectedColor]);
+  }, [product, productSizes, selectedColor]);
 
   const activeVariantStock = selectedSize
     ? sizeAvailability[selectedSize] || 0
@@ -219,12 +228,23 @@ const ProductDetail = () => {
     );
     setActiveImageIndex(0);
 
+    if (isSingleOneSize) {
+      setSelectedSize('ONE SIZE');
+      return;
+    }
+
     const matchingForColor = product?.variants?.filter(
       (v) =>
         v.color.toLowerCase() === String(resolvedName || '').toLowerCase() &&
         v.stock > 0
     );
-    if (!matchingForColor?.some((v) => v.size === selectedSize)) {
+    if (
+      !matchingForColor?.some(
+        (v) =>
+          String(v.size || '').trim().toUpperCase() ===
+          String(selectedSize || '').trim().toUpperCase()
+      )
+    ) {
       setSelectedSize(matchingForColor?.[0]?.size || '');
     }
   };
@@ -514,8 +534,16 @@ const ProductDetail = () => {
                 </button>
               </div>
 
-              <div className="grid grid-cols-5 gap-2">
-                {ALL_SIZES.map((s) => {
+              <div
+                className={
+                  isSingleOneSize
+                    ? 'flex flex-wrap gap-2'
+                    : productSizes.length >= 6
+                    ? 'grid grid-cols-3 sm:grid-cols-6 gap-2'
+                    : 'grid grid-cols-5 gap-2'
+                }
+              >
+                {productSizes.map((s) => {
                   const stock = sizeAvailability[s] || 0;
                   const disabled = stock <= 0;
                   const active = selectedSize === s && !disabled;
@@ -526,7 +554,9 @@ const ProductDetail = () => {
                       type="button"
                       disabled={disabled}
                       onClick={() => setSelectedSize(s)}
-                      className={`h-11 font-label-sm uppercase tracking-[0.14em] border transition-colors ${
+                      className={`h-11 ${
+                        isSingleOneSize ? 'px-6' : 'px-2'
+                      } whitespace-nowrap font-label-sm uppercase tracking-[0.14em] border transition-colors ${
                         disabled
                           ? 'size-disabled border-[#E5E0D8] text-[#A09B93] cursor-not-allowed bg-[#FAF9F6]'
                           : active

@@ -15,8 +15,9 @@ const variantSchema = new mongoose.Schema(
     },
     size: {
       type: String,
-      enum: ['XS', 'S', 'M', 'L', 'XL'],
       required: [true, 'Variant size is required'],
+      trim: true,
+      uppercase: true,
     },
     stock: {
       type: Number,

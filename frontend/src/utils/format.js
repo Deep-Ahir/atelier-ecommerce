@@ -141,6 +141,82 @@ export const getColorGalleryImages = (product, colorName, colorHex = '') => {
 
 export const ALL_SIZES = ['XS', 'S', 'M', 'L', 'XL'];
 
+export const SIZE_PRESETS = [
+  { id: 'apparel', label: 'Apparel', subtitle: 'XS–XL', sizes: ['XS', 'S', 'M', 'L', 'XL'] },
+  { id: 'one_size', label: 'One Size', subtitle: 'ONE SIZE', sizes: ['ONE SIZE'] },
+  { id: 'belts', label: 'Belts', subtitle: '30–38', sizes: ['30', '32', '34', '36', '38'] },
+  {
+    id: 'footwear',
+    label: 'Sneakers / Footwear',
+    subtitle: 'UK 6–UK 11',
+    sizes: ['UK 6', 'UK 7', 'UK 8', 'UK 9', 'UK 10', 'UK 11'],
+  },
+];
+
+export const ALL_SIZE_OPTIONS = [
+  'XS',
+  'S',
+  'M',
+  'L',
+  'XL',
+  'XXL',
+  'ONE SIZE',
+  '30',
+  '32',
+  '34',
+  '36',
+  '38',
+  'UK 6',
+  'UK 7',
+  'UK 8',
+  'UK 9',
+  'UK 10',
+  'UK 11',
+];
+
+export const getProductSizes = (product) => {
+  const variantSizes = [];
+  const seen = new Set();
+  (product?.variants || []).forEach((v) => {
+    const clean = String(v?.size || '').trim().toUpperCase();
+    if (clean && !seen.has(clean)) {
+      seen.add(clean);
+      variantSizes.push(clean);
+    }
+  });
+
+  if (variantSizes.length === 0) return ALL_SIZES;
+
+  if (variantSizes.includes('ONE SIZE') && variantSizes.length === 1) {
+    return ['ONE SIZE'];
+  }
+
+  const presetMatches = (preset) =>
+    variantSizes.some((s) => preset.sizes.includes(s));
+
+  const beltPreset = SIZE_PRESETS.find((p) => p.id === 'belts');
+  if (presetMatches(beltPreset)) {
+    const extras = variantSizes.filter((s) => !beltPreset.sizes.includes(s));
+    return [...beltPreset.sizes, ...extras];
+  }
+
+  const footwearPreset = SIZE_PRESETS.find((p) => p.id === 'footwear');
+  if (presetMatches(footwearPreset)) {
+    const extras = variantSizes.filter((s) => !footwearPreset.sizes.includes(s));
+    return [...footwearPreset.sizes, ...extras];
+  }
+
+  const apparelPreset = SIZE_PRESETS.find((p) => p.id === 'apparel');
+  if (presetMatches(apparelPreset) || variantSizes.includes('XXL')) {
+    const base = [...apparelPreset.sizes];
+    if (variantSizes.includes('XXL')) base.push('XXL');
+    const extras = variantSizes.filter((s) => !base.includes(s));
+    return [...base, ...extras];
+  }
+
+  return variantSizes;
+};
+
 export const getTotalStock = (variants = []) =>
   variants.reduce((sum, v) => sum + (Number(v.stock) || 0), 0);
 

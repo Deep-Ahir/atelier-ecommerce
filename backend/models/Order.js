@@ -11,8 +11,9 @@ const orderItemSchema = new mongoose.Schema(
     image: { type: String, default: '' },
     size: {
       type: String,
-      enum: ['XS', 'S', 'M', 'L', 'XL'],
       required: true,
+      trim: true,
+      uppercase: true,
     },
     color: { type: String, required: true },
     quantity: {
