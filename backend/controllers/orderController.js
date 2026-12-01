@@ -40,11 +40,11 @@ const dispatchOrderEmail = async ({ email, customerName, order, type }) => {
 
     if (result?.sent) {
       console.log(
-        `[EMAIL_SENT] type=${type} orderId=${order._id} to=${email} messageId=${result.messageId}`
+        `[EMAIL_SENT] provider=${result.provider || 'unknown'} type=${type} orderId=${order._id} to=${email} messageId=${result.messageId}`
       );
     } else {
       console.error(
-        `[EMAIL_ERROR] type=${type} orderId=${order._id} to=${email} reason=${
+        `[EMAIL_ERROR] provider=${result?.provider || 'unknown'} type=${type} orderId=${order._id} to=${email} reason=${
           result?.error || result?.reason || 'Unknown delivery failure'
         }`
       );

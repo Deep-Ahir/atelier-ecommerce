@@ -239,16 +239,94 @@ const buildOrderEmailHtml = ({ order, customerName, type = 'CONFIRMATION' }) => 
   `;
 };
 
+const sendViaBrevo = async ({ to, subject, html, text, attachments, apiKey }) => {
+  const senderEmail = (process.env.SENDER_EMAIL || process.env.EMAIL_USER || '').trim();
+  if (!senderEmail) {
+    console.warn('Email skipped: SENDER_EMAIL or EMAIL_USER not configured for Brevo sender');
+    return { skipped: true, provider: 'brevo', reason: 'Brevo sender email missing' };
+  }
+
+  const payload = {
+    sender: {
+      name: 'ATELIER',
+      email: senderEmail,
+    },
+    to: [{ email: String(to).trim() }],
+    subject,
+    htmlContent: html,
+  };
+
+  if (text) {
+    payload.textContent = text;
+  }
+
+  if (Array.isArray(attachments) && attachments.length > 0) {
+    const formattedAttachments = attachments
+      .filter((att) => att?.filename && att?.content)
+      .map((att) => ({
+        name: att.filename,
+        content: Buffer.isBuffer(att.content)
+          ? att.content.toString('base64')
+          : Buffer.from(att.content).toString('base64'),
+      }));
+    if (formattedAttachments.length > 0) {
+      payload.attachment = formattedAttachments;
+    }
+  }
+
+  const response = await fetch('https://api.brevo.com/v3/smtp/email', {
+    method: 'POST',
+    headers: {
+      accept: 'application/json',
+      'content-type': 'application/json',
+      'api-key': apiKey,
+    },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(15000),
+  });
+
+  const rawBody = await response.text();
+  let parsedBody = null;
+  try {
+    parsedBody = rawBody ? JSON.parse(rawBody) : null;
+  } catch {
+    parsedBody = null;
+  }
+
+  if (!response.ok) {
+    const detail = parsedBody?.message || rawBody || `HTTP ${response.status}`;
+    throw new Error(`Brevo API error (${response.status}): ${detail}`);
+  }
+
+  const messageId = parsedBody?.messageId || 'brevo-accepted';
+  console.log(`[EMAIL_BREVO_SENT] to=${to} messageId=${messageId}`);
+  return { sent: true, provider: 'brevo', messageId };
+};
+
 const sendEmail = async ({ to, subject, html, text, attachments }) => {
   try {
     if (!to) {
       return { skipped: true, reason: 'No recipient email address provided' };
     }
 
+    const brevoApiKey = process.env.BREVO_API_KEY?.trim();
+    if (brevoApiKey) {
+      return await sendViaBrevo({
+        to,
+        subject,
+        html,
+        text,
+        attachments,
+        apiKey: brevoApiKey,
+      });
+    }
+
     const transporter = createTransporter();
     if (!transporter) {
-      console.warn('Email skipped: EMAIL_USER or EMAIL_PASS not configured');
-      return { skipped: true, reason: 'SMTP credentials missing' };
+      console.warn(
+        'Email skipped: BREVO_API_KEY and SMTP credentials (EMAIL_USER / EMAIL_PASS) not configured'
+      );
+      return { skipped: true, reason: 'Email credentials missing' };
     }
 
     const senderEmail = process.env.EMAIL_USER?.trim();
@@ -265,8 +343,9 @@ const sendEmail = async ({ to, subject, html, text, attachments }) => {
     }
 
     const info = await transporter.sendMail(mailOptions);
+    console.log(`[EMAIL_SMTP_SENT] to=${to} messageId=${info.messageId}`);
 
-    return { sent: true, messageId: info.messageId };
+    return { sent: true, provider: 'smtp', messageId: info.messageId };
   } catch (error) {
     console.error(`Email delivery failed (${to}): ${error.message}`);
     return { sent: false, error: error.message };
