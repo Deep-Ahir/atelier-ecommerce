@@ -118,6 +118,7 @@ const EMPTY_PRODUCT_FORM = {
   description: '',
   compositionAndCare: '',
   isFeatured: false,
+  isNewInSpotlight: true,
   showColorSwatch: true,
   imageUrl: '',
   existingImages: [],
@@ -208,6 +209,7 @@ const AdminDashboard = () => {
   const [savingProduct, setSavingProduct] = useState(false);
   const [uploadingColorIdx, setUploadingColorIdx] = useState(null);
   const [bulkVariantStock, setBulkVariantStock] = useState(5);
+  const [togglingNewInId, setTogglingNewInId] = useState('');
   const [formError, setFormError] = useState('');
 
   // Hero Slides Manager State
@@ -986,6 +988,10 @@ const AdminDashboard = () => {
       description: product.description,
       compositionAndCare: product.compositionAndCare || '',
       isFeatured: Boolean(product.isFeatured),
+      isNewInSpotlight:
+        product.isNewInSpotlight === undefined
+          ? true
+          : Boolean(product.isNewInSpotlight),
       showColorSwatch:
         product.showColorSwatch === undefined
           ? !isSingleGeneric
@@ -1373,6 +1379,10 @@ const AdminDashboard = () => {
       formData.append('compositionAndCare', productForm.compositionAndCare);
       formData.append('isFeatured', String(productForm.isFeatured));
       formData.append(
+        'isNewInSpotlight',
+        String(Boolean(productForm.isNewInSpotlight))
+      );
+      formData.append(
         'showColorSwatch',
         String(Boolean(productForm.showColorSwatch))
       );
@@ -1440,6 +1450,36 @@ const AdminDashboard = () => {
       setProducts((prev) => prev.filter((p) => p._id !== productId));
     } catch (err) {
       console.error('Failed to delete product:', err);
+    }
+  };
+
+  const handleToggleNewInSpotlight = async (prod) => {
+    const nextValue = !Boolean(prod.isNewInSpotlight);
+    setTogglingNewInId(prod._id);
+    try {
+      const { data } = await api.put(`/products/${prod._id}`, {
+        isNewInSpotlight: nextValue,
+      });
+      const updatedProd = data?.product;
+      setProducts((prev) =>
+        prev.map((p) =>
+          p._id === prod._id
+            ? updatedProd || { ...p, isNewInSpotlight: nextValue }
+            : p
+        )
+      );
+      showToast(
+        nextValue
+          ? `"${prod.title}" added to NEW IN Spotlight.`
+          : `"${prod.title}" removed from NEW IN Spotlight.`
+      );
+    } catch (err) {
+      showToast(
+        err.response?.data?.message || 'Unable to update NEW IN Spotlight status.',
+        'error'
+      );
+    } finally {
+      setTogglingNewInId('');
     }
   };
 
@@ -2120,6 +2160,7 @@ const AdminDashboard = () => {
                     <th className="py-3.5 px-4">Price</th>
                     <th className="py-3.5 px-4">Total Stock</th>
                     <th className="py-3.5 px-4">Featured</th>
+                    <th className="py-3.5 px-4">NEW IN</th>
                     <th className="py-3.5 px-6 text-right">Actions</th>
                   </tr>
                 </thead>
@@ -2157,6 +2198,29 @@ const AdminDashboard = () => {
                       </td>
                       <td className="py-4 px-4 font-caption uppercase">
                         {prod.isFeatured ? 'Yes' : '—'}
+                      </td>
+                      <td className="py-4 px-4">
+                        <button
+                          type="button"
+                          disabled={togglingNewInId === prod._id}
+                          onClick={() => handleToggleNewInSpotlight(prod)}
+                          title={
+                            prod.isNewInSpotlight
+                              ? 'Remove from NEW IN Spotlight'
+                              : 'Restore to NEW IN Spotlight'
+                          }
+                          className={`rounded-full px-3 py-1 font-caption uppercase tracking-[0.14em] text-[10px] border transition-colors whitespace-nowrap disabled:opacity-50 ${
+                            prod.isNewInSpotlight
+                              ? 'border-[#1A1A1A] bg-[#1A1A1A] text-[#FAF9F6] hover:bg-[#333333]'
+                              : 'border-[#E5E0D8] bg-[#FFFFFF] text-[#1A1A1A] hover:border-[#1A1A1A]'
+                          }`}
+                        >
+                          {togglingNewInId === prod._id
+                            ? '...'
+                            : prod.isNewInSpotlight
+                            ? 'NEW IN ✓'
+                            : '+ NEW IN'}
+                        </button>
                       </td>
                       <td className="py-4 px-6 text-right">
                         <div className="inline-flex items-center gap-3">
@@ -3057,7 +3121,7 @@ const AdminDashboard = () => {
                     className="w-full bg-transparent border-b border-[#E5E0D8] focus:border-[#1A1A1A] py-2 font-body-md focus:outline-none"
                   />
                 </div>
-                <div className="flex items-end pb-2">
+                <div className="flex flex-wrap items-end gap-5 pb-2">
                   <label className="inline-flex items-center gap-2 cursor-pointer">
                     <input
                       type="checkbox"
@@ -3072,6 +3136,22 @@ const AdminDashboard = () => {
                     />
                     <span className="font-caption uppercase tracking-[0.14em] text-[#1A1A1A]">
                       Feature on Storefront
+                    </span>
+                  </label>
+                  <label className="inline-flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(productForm.isNewInSpotlight)}
+                      onChange={(e) =>
+                        setProductForm({
+                          ...productForm,
+                          isNewInSpotlight: e.target.checked,
+                        })
+                      }
+                      className="accent-[#1A1A1A] w-4 h-4"
+                    />
+                    <span className="font-caption uppercase tracking-[0.14em] text-[#1A1A1A]">
+                      Feature in NEW IN Spotlight
                     </span>
                   </label>
                 </div>

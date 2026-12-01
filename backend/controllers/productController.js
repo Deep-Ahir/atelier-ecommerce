@@ -409,6 +409,7 @@ const createProduct = async (req, res, next) => {
       department,
       category,
       isFeatured,
+      isNewInSpotlight,
       showColorSwatch,
       variants,
       colorVariants,
@@ -504,6 +505,10 @@ const createProduct = async (req, res, next) => {
       department,
       category: category.trim(),
       isFeatured: isFeatured === true || isFeatured === 'true',
+      isNewInSpotlight:
+        isNewInSpotlight === undefined
+          ? true
+          : isNewInSpotlight === true || isNewInSpotlight === 'true',
       showColorSwatch:
         showColorSwatch === undefined
           ? true
@@ -544,6 +549,7 @@ const updateProduct = async (req, res, next) => {
       department,
       category,
       isFeatured,
+      isNewInSpotlight,
       showColorSwatch,
       variants,
       colorVariants,
@@ -572,6 +578,10 @@ const updateProduct = async (req, res, next) => {
     if (category !== undefined) product.category = category.trim();
     if (isFeatured !== undefined) {
       product.isFeatured = isFeatured === true || isFeatured === 'true';
+    }
+    if (isNewInSpotlight !== undefined) {
+      product.isNewInSpotlight =
+        isNewInSpotlight === true || isNewInSpotlight === 'true';
     }
     if (showColorSwatch !== undefined) {
       product.showColorSwatch =

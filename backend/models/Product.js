@@ -137,6 +137,10 @@ const productSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    isNewInSpotlight: {
+      type: Boolean,
+      default: true,
+    },
     showColorSwatch: {
       type: Boolean,
       default: true,

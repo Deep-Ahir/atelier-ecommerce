@@ -128,6 +128,11 @@ const Home = () => {
   const [activeSlide, setActiveSlide] = useState(0);
   const [isHeroPaused, setIsHeroPaused] = useState(false);
   const [activeSpotlight, setActiveSpotlight] = useState(0);
+  const [isSpotlightPaused, setIsSpotlightPaused] = useState(false);
+  const [isSpotlightInstant, setIsSpotlightInstant] = useState(false);
+  const [isDesktopSpotlight, setIsDesktopSpotlight] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 768 : true
+  );
   const [newArrivalPage, setNewArrivalPage] = useState(0);
   const [categoryDeptFilter, setCategoryDeptFilter] = useState('ALL');
   const [activePill, setActivePill] = useState('Trending');
@@ -235,20 +240,26 @@ const Home = () => {
     fetchCatalogData();
   }, []);
 
-  // Derived Section B: Live Top-3 Product Spotlight Carousel
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return undefined;
+    const mq = window.matchMedia('(min-width: 768px)');
+    const syncViewport = (e) => setIsDesktopSpotlight(e.matches);
+    setIsDesktopSpotlight(mq.matches);
+    mq.addEventListener('change', syncViewport);
+    return () => mq.removeEventListener('change', syncViewport);
+  }, []);
+
+  // Derived Section B: Smart Auto-New + Admin Override Spotlight (isNewInSpotlight === true, newest first)
   const spotlightSlides = useMemo(() => {
     if (!allProducts || allProducts.length === 0) {
       return NEW_IN_SPOTLIGHTS;
     }
 
-    const sorted = [...allProducts].sort((a, b) => {
-      const aNew = a.isNewArrival ? 1 : 0;
-      const bNew = b.isNewArrival ? 1 : 0;
-      if (aNew !== bNew) return bNew - aNew;
-      return new Date(b.createdAt || 0) - new Date(a.createdAt || 0);
-    });
+    const chosen = [...allProducts]
+      .filter((p) => p.isNewInSpotlight === true)
+      .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
 
-    return sorted.slice(0, 3).map((prod, idx) => {
+    return chosen.map((prod, idx) => {
       const primaryImg =
         prod.colorVariants?.[0]?.images?.[0] ||
         (typeof prod.images?.[0] === 'string'
@@ -278,20 +289,66 @@ const Home = () => {
     });
   }, [allProducts]);
 
-  // Auto-advance NEW IN spotlight every 6 seconds
+  const canScrollSpotlight = isDesktopSpotlight
+    ? spotlightSlides.length > 3
+    : spotlightSlides.length > 1;
+
+  const spotlightTrackItems = useMemo(() => {
+    if (!canScrollSpotlight) return spotlightSlides;
+    return [...spotlightSlides, ...spotlightSlides.slice(0, 3)];
+  }, [spotlightSlides, canScrollSpotlight]);
+
+  const handleSpotlightNext = () => {
+    if (!canScrollSpotlight) return;
+    setActiveSpotlight((prev) =>
+      prev >= spotlightSlides.length ? spotlightSlides.length : prev + 1
+    );
+  };
+
+  const handleSpotlightPrev = () => {
+    if (!canScrollSpotlight) return;
+    if (activeSpotlight === 0) {
+      setIsSpotlightInstant(true);
+      setActiveSpotlight(spotlightSlides.length);
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          setIsSpotlightInstant(false);
+          setActiveSpotlight(spotlightSlides.length - 1);
+        });
+      });
+      return;
+    }
+    setActiveSpotlight((prev) => Math.max(0, prev - 1));
+  };
+
+  const handleSpotlightTransitionEnd = () => {
+    if (activeSpotlight >= spotlightSlides.length && canScrollSpotlight) {
+      setIsSpotlightInstant(true);
+      setActiveSpotlight(0);
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          setIsSpotlightInstant(false);
+        });
+      });
+    }
+  };
+
+  // Auto-advance NEW IN spotlight smoothly right-to-left every 3.5 seconds
   useEffect(() => {
-    if (spotlightSlides.length <= 1) return undefined;
+    if (!canScrollSpotlight || isSpotlightPaused) return undefined;
     const timer = setInterval(() => {
-      setActiveSpotlight((prev) => (prev + 1) % spotlightSlides.length);
-    }, 6000);
+      setActiveSpotlight((prev) =>
+        prev >= spotlightSlides.length ? spotlightSlides.length : prev + 1
+      );
+    }, 3500);
     return () => clearInterval(timer);
-  }, [spotlightSlides.length]);
+  }, [canScrollSpotlight, isSpotlightPaused, spotlightSlides.length]);
 
   useEffect(() => {
-    if (activeSpotlight >= spotlightSlides.length) {
+    if (!canScrollSpotlight && activeSpotlight !== 0) {
       setActiveSpotlight(0);
     }
-  }, [activeSpotlight, spotlightSlides.length]);
+  }, [canScrollSpotlight, activeSpotlight]);
 
   // Derived Section C: New Arrivals sorted newest-first, paginated in groups of 4
   const newArrivalsList = useMemo(() => {
@@ -585,7 +642,8 @@ const Home = () => {
         </div>
       </section>
 
-      {/* Section B: NEW IN — 3-Column Editorial Lookbook Spotlight */}
+      {/* Section B: NEW IN — 3-Card Curated Lookbook Auto-Scroll Carousel */}
+      {(loading || spotlightSlides.length > 0) && (
       <section className="w-full px-5 lg:px-12 py-12 sm:py-16">
         <div className="text-center mb-8">
           <span className="font-caption uppercase tracking-[0.22em] text-[#666666] block mb-1.5">
@@ -609,122 +667,122 @@ const Home = () => {
             ))}
           </div>
         ) : (
-          <>
-            {/* Desktop: 3-Column Side-by-Side Portrait Lookbook Grid */}
-            <div className="hidden md:grid md:grid-cols-3 gap-6">
-              {spotlightSlides.map((item) => (
-                <Link
-                  key={item.id}
-                  to={item.linkUrl || '/catalog'}
-                  className="group relative aspect-[3/4] w-full overflow-hidden bg-[#EAE6DF] border border-[#E5E0D8] block"
-                >
-                  <img
-                    src={item.imageUrl}
-                    alt={item.title}
-                    onError={handleImageError}
-                    className="w-full h-full object-cover object-top bg-[#EAE6DF] transition-transform duration-700 ease-out group-hover:scale-105"
-                  />
-                  <div className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-black/80 via-black/35 to-transparent pointer-events-none" />
-                  <div className="absolute inset-x-0 bottom-0 z-10 p-6 flex flex-col justify-end text-left pointer-events-none">
-                    <span className="font-caption uppercase tracking-[0.22em] text-white/85 mb-1.5">
-                      {item.eyebrow}
-                    </span>
-                    <h3 className="font-serif text-xl lg:text-2xl text-white uppercase tracking-[0.04em] leading-snug">
-                      {item.title}
-                    </h3>
-                    <p className="font-caption uppercase tracking-[0.16em] text-white/85 mt-2">
-                      {item.subtitle}
-                    </p>
-                  </div>
-                </Link>
-              ))}
-            </div>
-
-            {/* Mobile: Swipeable Single-Card Portrait Lookbook Carousel */}
-            <div className="md:hidden">
+          <div
+            onMouseEnter={() => setIsSpotlightPaused(true)}
+            onMouseLeave={() => setIsSpotlightPaused(false)}
+            onTouchStart={(e) => {
+              setIsSpotlightPaused(true);
+              spotlightTouchStartXRef.current = e.touches[0].clientX;
+            }}
+            onTouchEnd={(e) => {
+              setIsSpotlightPaused(false);
+              if (spotlightTouchStartXRef.current === null) return;
+              const diff =
+                e.changedTouches[0].clientX - spotlightTouchStartXRef.current;
+              spotlightTouchStartXRef.current = null;
+              if (Math.abs(diff) < 40 || !canScrollSpotlight) return;
+              if (diff < 0) {
+                handleSpotlightNext();
+              } else {
+                handleSpotlightPrev();
+              }
+            }}
+            className="relative group"
+          >
+            {/* Overflow Container */}
+            <div className="overflow-hidden w-full">
               <div
-                role="button"
-                tabIndex={0}
-                aria-label={spotlightSlides[activeSpotlight]?.title}
-                onClick={() =>
-                  navigate(spotlightSlides[activeSpotlight]?.linkUrl || '/catalog')
-                }
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    navigate(spotlightSlides[activeSpotlight]?.linkUrl || '/catalog');
-                  }
+                onTransitionEnd={handleSpotlightTransitionEnd}
+                style={{
+                  transform: isDesktopSpotlight
+                    ? `translateX(calc(-${activeSpotlight} * ((100% + 24px) / 3)))`
+                    : `translateX(calc(-${activeSpotlight} * (100% + 16px)))`,
                 }}
-                onTouchStart={(e) => {
-                  spotlightTouchStartXRef.current = e.touches[0].clientX;
-                }}
-                onTouchEnd={(e) => {
-                  if (spotlightTouchStartXRef.current === null) return;
-                  const diff =
-                    e.changedTouches[0].clientX - spotlightTouchStartXRef.current;
-                  spotlightTouchStartXRef.current = null;
-                  if (Math.abs(diff) < 40 || spotlightSlides.length <= 1) return;
-                  setActiveSpotlight((prev) =>
-                    diff < 0
-                      ? (prev + 1) % spotlightSlides.length
-                      : (prev - 1 + spotlightSlides.length) % spotlightSlides.length
-                  );
-                }}
-                className="relative aspect-[3/4] w-full overflow-hidden bg-[#EAE6DF] border border-[#E5E0D8] group cursor-pointer"
+                className={`flex gap-4 md:gap-6 ${
+                  isSpotlightInstant
+                    ? 'transition-none'
+                    : 'transition-transform duration-700 ease-in-out'
+                }`}
               >
-                {spotlightSlides.map((item, idx) => {
-                  const isActive = idx === activeSpotlight;
-                  return (
-                    <div
-                      key={item.id}
-                      aria-hidden={!isActive}
-                      className={`absolute inset-0 transition-opacity duration-700 ease-in-out ${
-                        isActive ? 'opacity-100 z-10' : 'opacity-0 z-0 pointer-events-none'
-                      }`}
-                    >
-                      <img
-                        src={item.imageUrl}
-                        alt={item.title}
-                        onError={handleImageError}
-                        className="w-full h-full object-cover object-top bg-[#EAE6DF] transition-transform duration-700 ease-out group-hover:scale-105"
-                      />
-                      <div className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-black/80 via-black/35 to-transparent pointer-events-none" />
-                      <div className="absolute inset-x-0 bottom-0 z-20 p-6 flex flex-col justify-end text-left pointer-events-none">
-                        <span className="font-caption uppercase tracking-[0.22em] text-white/85 mb-1.5">
-                          {item.eyebrow}
-                        </span>
-                        <h3 className="font-serif text-2xl text-white uppercase tracking-[0.04em] leading-snug">
-                          {item.title}
-                        </h3>
-                        <p className="font-caption uppercase tracking-[0.16em] text-white/85 mt-2">
-                          {item.subtitle}
-                        </p>
-                      </div>
+                {spotlightTrackItems.map((item, idx) => (
+                  <Link
+                    key={`${item.id}-${idx}`}
+                    to={item.linkUrl || '/catalog'}
+                    className="w-full md:w-[calc(33.333%-16px)] shrink-0 group/card relative aspect-[3/4] overflow-hidden bg-[#F3EFEA] border border-[#E5E0D8] block"
+                  >
+                    <img
+                      src={item.imageUrl}
+                      alt={item.title}
+                      onError={handleImageError}
+                      className="w-full h-full object-cover object-top bg-[#F3EFEA] transition-transform duration-700 ease-out group-hover/card:scale-105"
+                    />
+                    <div className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-black/80 via-black/35 to-transparent pointer-events-none" />
+                    <div className="absolute inset-x-0 bottom-0 z-10 p-6 flex flex-col justify-end text-left pointer-events-none">
+                      <span className="font-caption uppercase tracking-[0.22em] text-white/85 mb-1.5">
+                        {item.eyebrow}
+                      </span>
+                      <h3 className="font-serif text-xl lg:text-2xl text-white uppercase tracking-[0.04em] leading-snug">
+                        {item.title}
+                      </h3>
+                      <p className="font-caption uppercase tracking-[0.16em] text-white/85 mt-2">
+                        {item.subtitle}
+                      </p>
                     </div>
-                  );
-                })}
-              </div>
-
-              {/* Mobile Pagination Dots */}
-              <div className="flex items-center justify-center gap-2.5 mt-5">
-                {spotlightSlides.map((item, idx) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    aria-label={`View ${item.title}`}
-                    onClick={() => setActiveSpotlight(idx)}
-                    className={`h-2 rounded-full transition-all duration-300 ${
-                      idx === activeSpotlight
-                        ? 'w-7 bg-[#1A1A1A]'
-                        : 'w-2 bg-[#D3CEC5] hover:bg-[#666666]'
-                    }`}
-                  />
+                  </Link>
                 ))}
               </div>
             </div>
-          </>
+
+            {/* Subtle Manual Left / Right Navigation Arrows */}
+            {canScrollSpotlight && (
+              <>
+                <button
+                  type="button"
+                  aria-label="Previous NEW IN look"
+                  onClick={handleSpotlightPrev}
+                  className="flex items-center justify-center absolute left-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 bg-[#FAF9F6]/90 hover:bg-[#1A1A1A] text-[#1A1A1A] hover:text-[#FAF9F6] border border-[#E5E0D8] transition-all duration-200 md:opacity-0 md:group-hover:opacity-100"
+                >
+                  <ChevronLeft className="w-4 h-4" strokeWidth={1.35} />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Next NEW IN look"
+                  onClick={handleSpotlightNext}
+                  className="flex items-center justify-center absolute right-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 bg-[#FAF9F6]/90 hover:bg-[#1A1A1A] text-[#1A1A1A] hover:text-[#FAF9F6] border border-[#E5E0D8] transition-all duration-200 md:opacity-0 md:group-hover:opacity-100"
+                >
+                  <ChevronRight className="w-4 h-4" strokeWidth={1.35} />
+                </button>
+              </>
+            )}
+
+            {/* Pagination Dots */}
+            {canScrollSpotlight && (
+              <div className="flex items-center justify-center gap-2.5 mt-6">
+                {spotlightSlides.map((item, idx) => {
+                  const activeDotIdx = activeSpotlight % spotlightSlides.length;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      aria-label={`View ${item.title}`}
+                      onClick={() => {
+                        setIsSpotlightInstant(false);
+                        setActiveSpotlight(idx);
+                      }}
+                      className={`h-2 rounded-full transition-all duration-300 ${
+                        idx === activeDotIdx
+                          ? 'w-7 bg-[#1A1A1A]'
+                          : 'w-2 bg-[#D3CEC5] hover:bg-[#666666]'
+                      }`}
+                    />
+                  );
+                })}
+              </div>
+            )}
+          </div>
         )}
       </section>
+      )}
 
       {/* Section C: NEW ARRIVALS Product Carousel */}
       <section className="w-full px-5 lg:px-12 py-12 sm:py-14 border-t border-[#E5E0D8]">
