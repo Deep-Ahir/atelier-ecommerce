@@ -1,7 +1,11 @@
 const crypto = require('crypto');
 const Order = require('../models/Order');
 const Product = require('../models/Product');
-const { sendOrderEmail, sendAdminNewOrderEmail } = require('../utils/sendEmail');
+const {
+  sendEmail,
+  sendOrderEmail,
+  sendAdminNewOrderEmail,
+} = require('../utils/sendEmail');
 const { generateInvoicePDF } = require('../utils/generateInvoicePDF');
 const { evaluateCoupon } = require('./couponController');
 const { getRazorpayInstance } = require('../utils/razorpay');
@@ -11,6 +15,116 @@ const {
 } = require('../utils/deliveryEstimate');
 
 const escapeRegex = (str) => String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const formatINR = (amount) => {
+  const num = Number(amount) || 0;
+  return new Intl.NumberFormat('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+    maximumFractionDigits: 0,
+  }).format(num);
+};
+
+const escapeHtml = (value) =>
+  String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+
+const dispatchPaymentStatusEmail = async ({ order, statusType }) => {
+  const recipientEmail = order.user?.email;
+  if (!recipientEmail) return;
+
+  const orderRef = `#ATL-${String(order._id).slice(-6).toUpperCase()}`;
+  const amountFormatted = formatINR(order.totalAmount);
+  const customerName =
+    order.user?.name || order.shippingAddress?.fullName || 'Client';
+  const isPaid = statusType === 'Paid';
+
+  const subject = isPaid
+    ? `Payment Received — Order ${orderRef} (${amountFormatted})`
+    : `Refund Processed — Order ${orderRef} (${amountFormatted})`;
+
+  const heading = isPaid ? 'Payment Received' : 'Refund Processed';
+  const intro = isPaid
+    ? `We confirm receipt of your payment of ${amountFormatted} via ${order.paymentMethod} for Atelier order ${orderRef}. Your order status is currently ${order.orderStatus}.`
+    : `A refund of ${amountFormatted} for Atelier order ${orderRef} has been processed${
+        order.refundId ? ` (Refund ID: ${order.refundId})` : ''
+      }. Please allow 5–7 business days for the amount to reflect in your original bank account or payment method.`;
+
+  const html = `
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${escapeHtml(subject)}</title>
+</head>
+<body style="margin:0;padding:0;background-color:#FAF9F6;color:#1A1A1A;font-family:'Inter',Helvetica,Arial,sans-serif;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#FAF9F6;padding:36px 16px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:580px;background-color:#FFFFFF;border:1px solid #E5E0D8;">
+          <tr>
+            <td style="padding:28px 32px;border-bottom:1px solid #E5E0D8;">
+              <div style="font-family:Georgia,'Playfair Display',serif;font-size:20px;letter-spacing:0.18em;text-transform:uppercase;color:#1A1A1A;">ATELIER</div>
+              <div style="font-size:10px;letter-spacing:0.18em;text-transform:uppercase;color:#666666;margin-top:4px;">Client Ledger Update</div>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:28px 32px;">
+              <div style="display:inline-block;padding:4px 10px;background-color:#1A1A1A;color:#FFFFFF;font-size:10px;letter-spacing:0.16em;text-transform:uppercase;margin-bottom:14px;">
+                Payment: ${escapeHtml(statusType)}
+              </div>
+              <h1 style="margin:0 0 12px 0;font-family:Georgia,'Playfair Display',serif;font-size:26px;font-weight:400;color:#1A1A1A;">
+                ${escapeHtml(heading)}
+              </h1>
+              <p style="margin:0 0 20px 0;font-size:14px;line-height:1.65;color:#444748;">
+                Dear ${escapeHtml(customerName)},<br /><br />
+                ${escapeHtml(intro)}
+              </p>
+              <div style="padding:16px 18px;background-color:#FAF9F6;border:1px solid #E5E0D8;font-size:12px;line-height:1.7;color:#1A1A1A;">
+                <strong>Order Reference:</strong> ${escapeHtml(orderRef)}<br />
+                <strong>Amount:</strong> ${escapeHtml(amountFormatted)}<br />
+                <strong>Payment Method:</strong> ${escapeHtml(order.paymentMethod)}${
+                  order.refundId
+                    ? `<br /><strong>Refund ID:</strong> ${escapeHtml(order.refundId)}`
+                    : ''
+                }
+              </div>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:18px 32px;background-color:#F4F3F1;border-top:1px solid #E5E0D8;font-size:10px;letter-spacing:0.14em;text-transform:uppercase;color:#666666;">
+              © 2026 ATELIER DIGITAL HOUSE • CONCIERGE DESK
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
+  try {
+    const res = await sendEmail({ to: recipientEmail, subject, html });
+    if (res?.sent) {
+      console.log(
+        `[PAYMENT_EMAIL_SENT] status=${statusType} provider=${res.provider || 'unknown'} orderId=${order._id} to=${recipientEmail} messageId=${res.messageId}`
+      );
+    } else {
+      console.error(
+        `[PAYMENT_EMAIL_ERROR] status=${statusType} orderId=${order._id} to=${recipientEmail} reason=${res?.error || res?.reason || 'Unknown failure'}`
+      );
+    }
+  } catch (err) {
+    console.error(
+      `[PAYMENT_EMAIL_ERROR] status=${statusType} orderId=${order._id} to=${recipientEmail} error=${err.message}`
+    );
+  }
+};
 
 const dispatchOrderEmail = async ({ email, customerName, order, type }) => {
   try {
@@ -445,6 +559,7 @@ const applyAdminOrderUpdates = async ({
   }
 
   const previousStatus = order.orderStatus;
+  const previousPaymentStatus = order.paymentStatus;
 
   if (orderStatus !== undefined) {
     const canonicalOrderStatus =
@@ -483,6 +598,8 @@ const applyAdminOrderUpdates = async ({
     order.paymentStatus = canonicalPaymentStatus;
     if (canonicalPaymentStatus === 'Paid') {
       order.paidAt = order.paidAt || new Date();
+    } else if (canonicalPaymentStatus === 'Refunded') {
+      order.refundedAt = order.refundedAt || new Date();
     } else if (['Pending', 'Failed', 'Cancelled'].includes(canonicalPaymentStatus)) {
       order.paidAt = null;
     }
@@ -516,6 +633,21 @@ const applyAdminOrderUpdates = async ({
       customerName: order.user?.name || updatedOrder.shippingAddress?.fullName,
       order: updatedOrder,
       type: 'STATUS_UPDATE',
+    });
+  }
+
+  if (
+    updatedOrder.paymentStatus === 'Paid' &&
+    previousPaymentStatus !== 'Paid'
+  ) {
+    await dispatchPaymentStatusEmail({ order: updatedOrder, statusType: 'Paid' });
+  } else if (
+    updatedOrder.paymentStatus === 'Refunded' &&
+    previousPaymentStatus !== 'Refunded'
+  ) {
+    await dispatchPaymentStatusEmail({
+      order: updatedOrder,
+      statusType: 'Refunded',
     });
   }
 
