@@ -133,7 +133,6 @@ const Home = () => {
   const [isDesktopSpotlight, setIsDesktopSpotlight] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 768 : true
   );
-  const [newArrivalPage, setNewArrivalPage] = useState(0);
   const [categoryDeptFilter, setCategoryDeptFilter] = useState('ALL');
   const [activePill, setActivePill] = useState('Trending');
   const touchStartXRef = useRef(null);
@@ -349,19 +348,6 @@ const Home = () => {
       setActiveSpotlight(0);
     }
   }, [canScrollSpotlight, activeSpotlight]);
-
-  // Derived Section C: New Arrivals sorted newest-first, paginated in groups of 4
-  const newArrivalsList = useMemo(() => {
-    return [...allProducts]
-      .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0))
-      .slice(0, 12);
-  }, [allProducts]);
-
-  const newArrivalPages = Math.max(1, Math.ceil(newArrivalsList.length / 4));
-  const visibleNewArrivals = useMemo(() => {
-    const safePage = Math.min(newArrivalPage, newArrivalPages - 1);
-    return newArrivalsList.slice(safePage * 4, safePage * 4 + 4);
-  }, [newArrivalsList, newArrivalPage, newArrivalPages]);
 
   // Derived Section D: Grouped Category Tiles (TOPWEAR, OUTERWEAR & BOTTOMS, ACCESSORIES)
   const groupedCategorySections = useMemo(() => {
@@ -645,13 +631,45 @@ const Home = () => {
       {/* Section B: NEW IN — 3-Card Curated Lookbook Auto-Scroll Carousel */}
       {(loading || spotlightSlides.length > 0) && (
       <section className="w-full px-5 lg:px-12 py-12 sm:py-16">
-        <div className="text-center mb-8">
-          <span className="font-caption uppercase tracking-[0.22em] text-[#666666] block mb-1.5">
-            Seasonal Highlights
-          </span>
-          <h2 className="font-headline-lg text-[#1A1A1A] uppercase tracking-[0.06em]">
-            NEW IN
-          </h2>
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
+          <div>
+            <span className="font-caption uppercase tracking-[0.22em] text-[#666666] block mb-1.5">
+              Seasonal Highlights
+            </span>
+            <h2 className="font-headline-lg text-[#1A1A1A] uppercase tracking-[0.06em]">
+              NEW IN
+            </h2>
+          </div>
+
+          <div className="flex items-center gap-4 self-start sm:self-auto">
+            {canScrollSpotlight && (
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  aria-label="Previous NEW IN look"
+                  onClick={handleSpotlightPrev}
+                  className="w-8 h-8 border border-[#E5E0D8] bg-[#FFFFFF] text-[#1A1A1A] hover:border-[#1A1A1A] flex items-center justify-center transition-colors"
+                >
+                  <ChevronLeft className="w-4 h-4" strokeWidth={1.35} />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Next NEW IN look"
+                  onClick={handleSpotlightNext}
+                  className="w-8 h-8 border border-[#E5E0D8] bg-[#FFFFFF] text-[#1A1A1A] hover:border-[#1A1A1A] flex items-center justify-center transition-colors"
+                >
+                  <ChevronRight className="w-4 h-4" strokeWidth={1.35} />
+                </button>
+              </div>
+            )}
+            <Link
+              to="/catalog"
+              className="inline-flex items-center gap-1.5 font-label-lg uppercase tracking-[0.16em] text-[#1A1A1A] border-b border-[#1A1A1A] pb-1 hover:opacity-60 transition-opacity"
+            >
+              <span>VIEW ALL</span>
+              <ArrowRight className="w-4 h-4" strokeWidth={1.35} />
+            </Link>
+          </div>
         </div>
 
         {loading && allProducts.length === 0 ? (
@@ -783,94 +801,6 @@ const Home = () => {
         )}
       </section>
       )}
-
-      {/* Section C: NEW ARRIVALS Product Carousel */}
-      <section className="w-full px-5 lg:px-12 py-12 sm:py-14 border-t border-[#E5E0D8]">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
-          <div>
-            <span className="font-caption uppercase tracking-[0.2em] text-[#666666] block mb-1">
-              Latest Releases
-            </span>
-            <h2 className="font-headline-lg text-[#1A1A1A] uppercase tracking-tight">
-              NEW ARRIVALS
-            </h2>
-          </div>
-
-          <div className="flex items-center gap-4">
-            {newArrivalPages > 1 && (
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  aria-label="Previous new arrivals"
-                  onClick={() =>
-                    setNewArrivalPage(
-                      (prev) => (prev - 1 + newArrivalPages) % newArrivalPages
-                    )
-                  }
-                  className="w-8 h-8 border border-[#E5E0D8] bg-[#FFFFFF] text-[#1A1A1A] hover:border-[#1A1A1A] flex items-center justify-center transition-colors"
-                >
-                  <ChevronLeft className="w-4 h-4" strokeWidth={1.35} />
-                </button>
-                <button
-                  type="button"
-                  aria-label="Next new arrivals"
-                  onClick={() =>
-                    setNewArrivalPage((prev) => (prev + 1) % newArrivalPages)
-                  }
-                  className="w-8 h-8 border border-[#E5E0D8] bg-[#FFFFFF] text-[#1A1A1A] hover:border-[#1A1A1A] flex items-center justify-center transition-colors"
-                >
-                  <ChevronRight className="w-4 h-4" strokeWidth={1.35} />
-                </button>
-              </div>
-            )}
-            <Link
-              to="/catalog?sort=newest"
-              className="inline-flex items-center gap-1.5 font-label-lg uppercase tracking-[0.16em] text-[#1A1A1A] border-b border-[#1A1A1A] pb-1 hover:opacity-60 transition-opacity"
-            >
-              <span>Shop All</span>
-              <ArrowRight className="w-4 h-4" strokeWidth={1.35} />
-            </Link>
-          </div>
-        </div>
-
-        {loading ? (
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5 lg:gap-6">
-            {[1, 2, 3, 4].map((n) => (
-              <div key={n} className="animate-pulse">
-                <div className="aspect-[3/4] bg-[#EFEEEB] border border-[#E5E0D8]" />
-                <div className="h-4 bg-[#E9E8E5] mt-3 w-3/4" />
-                <div className="h-3 bg-[#EFEEEB] mt-2 w-1/2" />
-              </div>
-            ))}
-          </div>
-        ) : (
-          <>
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5 lg:gap-6">
-              {visibleNewArrivals.map((product) => (
-                <CatalogCard key={product._id} product={product} />
-              ))}
-            </div>
-
-            {newArrivalPages > 1 && (
-              <div className="flex items-center justify-center gap-2 mt-7">
-                {Array.from({ length: newArrivalPages }).map((_, idx) => (
-                  <button
-                    key={idx}
-                    type="button"
-                    aria-label={`New arrivals page ${idx + 1}`}
-                    onClick={() => setNewArrivalPage(idx)}
-                    className={`h-1.5 rounded-full transition-all duration-300 ${
-                      idx === newArrivalPage
-                        ? 'w-6 bg-[#1A1A1A]'
-                        : 'w-2 bg-[#D3CEC5] hover:bg-[#666666]'
-                    }`}
-                  />
-                ))}
-              </div>
-            )}
-          </>
-        )}
-      </section>
 
       {/* Section D: Visual Category Tile Grids (TOPWEAR, OUTERWEAR & BOTTOMS, ACCESSORIES) */}
       {groupedCategorySections.length > 0 && (
