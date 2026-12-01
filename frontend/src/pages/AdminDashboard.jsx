@@ -3430,6 +3430,16 @@ const AdminDashboard = () => {
                       accept="image/*"
                       onChange={(e) => {
                         const f = e.target.files?.[0] || null;
+                        if (f && f.size > 10 * 1024 * 1024) {
+                          setHeroFile(null);
+                          setHeroFilePreview('');
+                          setHeroError(
+                            'Banner image exceeds the 10 MB limit. Please select a smaller file or paste an image URL.'
+                          );
+                          e.target.value = '';
+                          return;
+                        }
+                        setHeroError('');
                         setHeroFile(f);
                         setHeroFilePreview(f ? URL.createObjectURL(f) : '');
                       }}
@@ -3444,6 +3454,7 @@ const AdminDashboard = () => {
                       type="url"
                       value={heroForm.imageUrl}
                       onChange={(e) => {
+                        setHeroError('');
                         setHeroFile(null);
                         setHeroFilePreview('');
                         setHeroForm({ ...heroForm, imageUrl: e.target.value });

@@ -40,8 +40,11 @@ const errorHandler = (err, req, res, next) => {
   }
 
   if (err.name === 'MulterError') {
-    statusCode = 400;
-    message = err.message;
+    statusCode = err.code === 'LIMIT_FILE_SIZE' ? 413 : 400;
+    message =
+      err.code === 'LIMIT_FILE_SIZE'
+        ? 'Image file exceeds the 10 MB limit. Please upload a smaller image or provide an image URL.'
+        : err.message;
   }
 
   res.status(statusCode).json({
