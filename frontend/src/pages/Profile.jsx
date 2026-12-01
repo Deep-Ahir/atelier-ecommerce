@@ -73,16 +73,21 @@ const Profile = () => {
     setCancelError('');
     try {
       const { data } = await api.put(`/orders/${cancelTarget._id}/cancel`);
+      const updatedOrder = data.order;
       setOrders((prev) =>
-        prev.map((o) =>
-          o._id === cancelTarget._id
-            ? { ...o, orderStatus: data.order?.orderStatus || 'Cancelled' }
-            : o
-        )
+        prev.map((o) => (o._id === cancelTarget._id ? updatedOrder : o))
       );
       const ref = `#ATL-${cancelTarget._id.slice(-6).toUpperCase()}`;
       setCancelTarget(null);
-      setToastMessage(`Order ${ref} has been cancelled.`);
+      if (updatedOrder?.paymentStatus === 'Refunded') {
+        setToastMessage(
+          `Order ${ref} cancelled. Refund${
+            updatedOrder.refundId ? ` (${updatedOrder.refundId})` : ''
+          } initiated (5–7 business days).`
+        );
+      } else {
+        setToastMessage(`Order ${ref} has been cancelled.`);
+      }
     } catch (err) {
       setCancelError(
         err.response?.data?.message || 'Unable to cancel this order.'
@@ -240,6 +245,11 @@ const Profile = () => {
                           {order.paymentStatus}
                         </span>
                       </p>
+                      {order.refundId && (
+                        <p className="font-caption uppercase tracking-[0.12em] text-[#8C1D18] mt-1">
+                          Refund ID: {order.refundId} • Credited in 5–7 business days
+                        </p>
+                      )}
                       {order.orderStatus === 'Delivered' ? (
                         <p className="font-caption uppercase tracking-[0.12em] text-[#1A1A1A] mt-1.5">
                           Delivered on{' '}
@@ -613,8 +623,26 @@ const Profile = () => {
             </div>
 
             <p className="font-body-md text-[#444748] leading-relaxed mb-6">
-              Are you sure you want to cancel this order? Reserved garments will
-              be returned to the Atelier archive.
+              {String(cancelTarget.paymentMethod || '').toUpperCase() ===
+                'RAZORPAY' &&
+              String(cancelTarget.paymentStatus || '').toUpperCase() ===
+                'PAID' ? (
+                <>
+                  Are you sure you want to cancel this order? Reserved garments
+                  will be returned to the Atelier archive and an{' '}
+                  <span className="font-medium text-[#1A1A1A]">
+                    instant Razorpay refund of{' '}
+                    {formatINR(cancelTarget.totalAmount)}
+                  </span>{' '}
+                  will be automatically initiated (credited in 5–7 business
+                  days).
+                </>
+              ) : (
+                <>
+                  Are you sure you want to cancel this order? Reserved garments
+                  will be returned to the Atelier archive.
+                </>
+              )}
             </p>
 
             {cancelError && (

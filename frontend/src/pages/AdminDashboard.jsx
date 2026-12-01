@@ -1,7 +1,8 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
+  Bell,
   Download,
   Edit3,
   FolderKanban,
@@ -19,7 +20,22 @@ import { useAuth } from '../context/AuthContext';
 import { ALL_SIZES, formatINR, getTotalStock, handleImageError, PLACEHOLDER_IMAGE_URL } from '../utils/format';
 
 const ORDER_STATUSES = ['Placed', 'Packed', 'Shipped', 'Delivered', 'Cancelled'];
+const PAYMENT_STATUSES = ['Pending', 'Paid', 'Failed', 'Refunded', 'Cancelled'];
 const DEPARTMENTS = ['Men', 'Women'];
+
+const getPaymentBadgeClass = (status) => {
+  const normalized = String(status || '').toUpperCase();
+  if (normalized === 'PAID') {
+    return 'border-[#2F4F3E]/35 bg-[#EEF4F0] text-[#1E3F2B]';
+  }
+  if (normalized === 'FAILED' || normalized === 'REFUNDED') {
+    return 'border-[#BA1A1A]/35 bg-[#FCEAE8] text-[#8C1D18]';
+  }
+  if (normalized === 'CANCELLED') {
+    return 'border-[#E5E0D8] bg-[#EFEEEB] text-[#666666]';
+  }
+  return 'border-[#C29B57]/45 bg-[#FAF3E3] text-[#7A5618]';
+};
 
 const EMPTY_PRODUCT_FORM = {
   title: '',
@@ -57,6 +73,13 @@ const AdminDashboard = () => {
   const [editingDeliveryOrderId, setEditingDeliveryOrderId] = useState(null);
   const [deliveryDateDraft, setDeliveryDateDraft] = useState('');
   const [savingDeliveryId, setSavingDeliveryId] = useState('');
+  const [updatingPaymentId, setUpdatingPaymentId] = useState('');
+  const [toastNotice, setToastNotice] = useState(null);
+  const [bellOpen, setBellOpen] = useState(false);
+  const [orderAlerts, setOrderAlerts] = useState([]);
+  const seenOrderIdsRef = useRef(new Set());
+  const hasSeededOrdersRef = useRef(false);
+  const bellDropdownRef = useRef(null);
 
   // Category Manager State
   const [categoryForm, setCategoryForm] = useState({
@@ -86,6 +109,45 @@ const AdminDashboard = () => {
   const [bulkVariantStock, setBulkVariantStock] = useState(5);
   const [formError, setFormError] = useState('');
 
+  const playOrderChime = () => {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const now = ctx.currentTime;
+
+      const playTone = (freq, startOffset, duration) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now + startOffset);
+        gain.gain.setValueAtTime(0.001, now + startOffset);
+        gain.gain.exponentialRampToValueAtTime(0.06, now + startOffset + 0.02);
+        gain.gain.exponentialRampToValueAtTime(
+          0.0001,
+          now + startOffset + duration
+        );
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + startOffset);
+        osc.stop(now + startOffset + duration);
+      };
+
+      playTone(587.33, 0, 0.25);
+      playTone(880, 0.14, 0.35);
+      setTimeout(() => {
+        ctx.close().catch(() => {});
+      }, 800);
+    } catch {
+      // Ignore Web Audio restrictions when autoplay audio is blocked
+    }
+  };
+
+  const unreadAlertsCount = useMemo(
+    () => orderAlerts.filter((a) => a.unread).length,
+    [orderAlerts]
+  );
+
   const fetchData = async () => {
     setLoading(true);
     try {
@@ -95,10 +157,18 @@ const AdminDashboard = () => {
         api.get('/categories'),
         api.get('/colors'),
       ]);
+      const fetchedOrders = ordRes.data.orders || [];
       setProducts(prodRes.data.products || []);
-      setOrders(ordRes.data.orders || []);
+      setOrders(fetchedOrders);
       setCategories(catRes.data.categories || []);
       setPaletteColors(colRes.data.colors || []);
+
+      if (!hasSeededOrdersRef.current) {
+        seenOrderIdsRef.current = new Set(
+          fetchedOrders.map((o) => String(o._id))
+        );
+        hasSeededOrdersRef.current = true;
+      }
     } catch (err) {
       console.error('Failed to load studio console data:', err);
     } finally {
@@ -108,6 +178,75 @@ const AdminDashboard = () => {
 
   useEffect(() => {
     fetchData();
+  }, []);
+
+  useEffect(() => {
+    const pollOrders = async () => {
+      try {
+        const { data } = await api.get('/orders');
+        const latestOrders = data.orders || [];
+        setOrders(latestOrders);
+
+        if (!hasSeededOrdersRef.current) {
+          seenOrderIdsRef.current = new Set(
+            latestOrders.map((o) => String(o._id))
+          );
+          hasSeededOrdersRef.current = true;
+          return;
+        }
+
+        const newlyArrived = latestOrders.filter(
+          (o) => !seenOrderIdsRef.current.has(String(o._id))
+        );
+
+        if (newlyArrived.length > 0) {
+          newlyArrived.forEach((o) => seenOrderIdsRef.current.add(String(o._id)));
+
+          const newEntries = newlyArrived.map((o) => ({
+            _id: o._id,
+            shortRef: `#ATL-${String(o._id).slice(-4).toUpperCase()}`,
+            customerName:
+              o.shippingAddress?.fullName || o.user?.name || 'Client',
+            city: o.shippingAddress?.city || '',
+            totalAmount: o.totalAmount,
+            paymentMethod: o.paymentMethod,
+            paymentStatus: o.paymentStatus,
+            createdAt: o.createdAt,
+            unread: true,
+          }));
+
+          setOrderAlerts((prev) => [...newEntries, ...prev].slice(0, 15));
+
+          const first = newEntries[0];
+          const noticeText =
+            newEntries.length === 1
+              ? `New Order ${first.shortRef} — ${formatINR(first.totalAmount)}`
+              : `${newEntries.length} New Orders — Latest ${first.shortRef} (${formatINR(
+                  first.totalAmount
+                )})`;
+          showToast(noticeText);
+          playOrderChime();
+        }
+      } catch {
+        // Silent background poll retry on next interval
+      }
+    };
+
+    const intervalId = setInterval(pollOrders, 20000);
+    return () => clearInterval(intervalId);
+  }, []);
+
+  useEffect(() => {
+    const handleOutsideClick = (e) => {
+      if (
+        bellDropdownRef.current &&
+        !bellDropdownRef.current.contains(e.target)
+      ) {
+        setBellOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
   }, []);
 
   // Computed Studio KPIs
@@ -329,16 +468,100 @@ const AdminDashboard = () => {
     });
   }, [orders, orderFilter, searchQuery]);
 
+  const showToast = (message, tone = 'success') => {
+    setToastNotice({ message, tone });
+    setTimeout(() => {
+      setToastNotice((current) =>
+        current?.message === message ? null : current
+      );
+    }, 3200);
+  };
+
   const handleOrderStatusChange = async (orderId, nextStatus) => {
     try {
       const { data } = await api.put(`/orders/${orderId}/status`, {
         orderStatus: nextStatus,
       });
+      const updated = data.order;
       setOrders((prev) =>
-        prev.map((o) => (o._id === orderId ? { ...o, orderStatus: data.order.orderStatus } : o))
+        prev.map((o) =>
+          o._id === orderId
+            ? {
+                ...o,
+                orderStatus: updated.orderStatus,
+                paymentStatus: updated.paymentStatus,
+                paidAt: updated.paidAt,
+                refundId: updated.refundId,
+                refundStatus: updated.refundStatus,
+                refundedAt: updated.refundedAt,
+              }
+            : o
+        )
       );
+      if (
+        updated.orderStatus === 'Cancelled' &&
+        updated.paymentStatus === 'Refunded'
+      ) {
+        showToast(
+          `Order cancelled & Razorpay refund initiated${
+            updated.refundId ? ` (${updated.refundId})` : ''
+          }.`
+        );
+      } else if (
+        updated.orderStatus === 'Cancelled' &&
+        updated.refundStatus === 'FAILED'
+      ) {
+        showToast(
+          'Order cancelled & stock restored, but automated Razorpay refund failed.',
+          'error'
+        );
+      } else if (
+        updated.orderStatus === 'Delivered' &&
+        String(updated.paymentMethod || '').toUpperCase() === 'COD' &&
+        updated.paymentStatus === 'Paid'
+      ) {
+        showToast('Order marked Delivered — COD payment automatically marked PAID.');
+      } else {
+        showToast(`Order status updated to ${updated.orderStatus.toUpperCase()}.`);
+      }
     } catch (err) {
       console.error('Failed to update order status:', err);
+      showToast(
+        err.response?.data?.message || 'Unable to update order status.',
+        'error'
+      );
+    }
+  };
+
+  const handlePaymentStatusChange = async (orderId, nextPaymentStatus) => {
+    setUpdatingPaymentId(orderId);
+    try {
+      const { data } = await api.put(`/orders/${orderId}/payment-status`, {
+        paymentStatus: nextPaymentStatus,
+      });
+      const updated = data.order;
+      setOrders((prev) =>
+        prev.map((o) =>
+          o._id === orderId
+            ? {
+                ...o,
+                paymentStatus: updated.paymentStatus,
+                paidAt: updated.paidAt,
+              }
+            : o
+        )
+      );
+      showToast(
+        `Payment status updated to ${String(updated.paymentStatus).toUpperCase()}.`
+      );
+    } catch (err) {
+      console.error('Failed to update payment status:', err);
+      showToast(
+        err.response?.data?.message || 'Unable to update payment status.',
+        'error'
+      );
+    } finally {
+      setUpdatingPaymentId('');
     }
   };
 
@@ -939,6 +1162,107 @@ const AdminDashboard = () => {
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
+            {/* Live New Order Notification Bell */}
+            <div className="relative" ref={bellDropdownRef}>
+              <button
+                type="button"
+                aria-label="Order Notifications"
+                onClick={() => setBellOpen((prev) => !prev)}
+                className="relative w-11 h-11 border border-[#E5E0D8] bg-[#FFFFFF] hover:border-[#1A1A1A] text-[#1A1A1A] flex items-center justify-center transition-colors"
+              >
+                <Bell className="w-4 h-4" strokeWidth={1.35} />
+                {unreadAlertsCount > 0 && (
+                  <span className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1 bg-[#1A1A1A] text-[#FAF9F6] font-caption text-[10px] tabular-nums flex items-center justify-center">
+                    {unreadAlertsCount > 99 ? '99+' : unreadAlertsCount}
+                  </span>
+                )}
+              </button>
+
+              {bellOpen && (
+                <div className="absolute left-0 sm:left-auto sm:right-0 mt-2 w-80 sm:w-96 bg-[#FFFFFF] border border-[#1A1A1A] shadow-sm z-40">
+                  <div className="px-4 py-3 border-b border-[#E5E0D8] flex items-center justify-between bg-[#FAF9F6]">
+                    <span className="font-caption uppercase tracking-[0.16em] text-[#1A1A1A]">
+                      New Order Alerts ({unreadAlertsCount})
+                    </span>
+                    {orderAlerts.length > 0 && unreadAlertsCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setOrderAlerts((prev) =>
+                            prev.map((a) => ({ ...a, unread: false }))
+                          )
+                        }
+                        className="font-caption uppercase tracking-[0.12em] text-[#666666] hover:text-[#1A1A1A] underline"
+                      >
+                        Mark all as read
+                      </button>
+                    )}
+                  </div>
+
+                  {orderAlerts.length === 0 ? (
+                    <div className="px-5 py-8 text-center">
+                      <p className="font-body-md text-[#666666] text-xs">
+                        Live order monitoring active (20s interval). New incoming
+                        orders will appear here.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-[#E5E0D8] max-h-80 overflow-y-auto">
+                      {orderAlerts.map((alert) => (
+                        <button
+                          key={alert._id}
+                          type="button"
+                          onClick={() => {
+                            setOrderAlerts((prev) =>
+                              prev.map((a) =>
+                                a._id === alert._id ? { ...a, unread: false } : a
+                              )
+                            );
+                            setActiveTab('orders');
+                            setOrderFilter('All');
+                            setSearchQuery(alert._id.slice(-4).toUpperCase());
+                            setBellOpen(false);
+                          }}
+                          className={`w-full text-left px-4 py-3 hover:bg-[#FAF9F6] transition-colors flex items-start justify-between gap-3 ${
+                            alert.unread ? 'bg-[#FAF9F6]/70' : 'bg-[#FFFFFF]'
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              {alert.unread && (
+                                <span className="w-1.5 h-1.5 rounded-full bg-[#1A1A1A] shrink-0" />
+                              )}
+                              <span className="font-caption uppercase tracking-[0.14em] text-[#1A1A1A] font-medium">
+                                {alert.shortRef}
+                              </span>
+                              <span className="font-caption uppercase tracking-[0.1em] text-[#666666]">
+                                {String(alert.paymentMethod || '').toUpperCase()}
+                              </span>
+                            </div>
+                            <p className="font-body-md text-xs text-[#444748] truncate mt-0.5">
+                              {alert.customerName}
+                              {alert.city ? ` • ${alert.city}` : ''}
+                            </p>
+                          </div>
+                          <div className="text-right shrink-0">
+                            <span className="font-body-md text-xs font-medium text-[#1A1A1A] tabular-nums block">
+                              {formatINR(alert.totalAmount)}
+                            </span>
+                            <span className="font-caption text-[10px] text-[#666666]">
+                              {new Date(alert.createdAt).toLocaleTimeString(
+                                'en-IN',
+                                { hour: '2-digit', minute: '2-digit' }
+                              )}
+                            </span>
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
             <button
               type="button"
               onClick={handleExportCsv}
@@ -1673,6 +1997,7 @@ const AdminDashboard = () => {
                       <th className="py-3.5 px-4">Recorded</th>
                       <th className="py-3.5 px-4">Est. Delivery</th>
                       <th className="py-3.5 px-4">Amount</th>
+                      <th className="py-3.5 px-4">Payment</th>
                       <th className="py-3.5 px-6">Status</th>
                     </tr>
                   </thead>
@@ -1707,9 +2032,11 @@ const AdminDashboard = () => {
                         </td>
                         <td className="py-4 px-4 font-caption text-[#666666]">
                           {new Date(order.createdAt).toLocaleDateString('en-IN')}
-                          <span className="block uppercase">
-                            {order.paymentMethod} ({order.paymentStatus})
-                          </span>
+                          {order.paidAt && order.paymentStatus === 'Paid' && (
+                            <span className="block uppercase text-[10px] text-[#666666] mt-0.5">
+                              Paid {new Date(order.paidAt).toLocaleDateString('en-IN')}
+                            </span>
+                          )}
                         </td>
                         <td className="py-4 px-4">
                           {editingDeliveryOrderId === order._id ? (
@@ -1768,6 +2095,59 @@ const AdminDashboard = () => {
                         </td>
                         <td className="py-4 px-4 tabular-nums font-medium">
                           {formatINR(order.totalAmount)}
+                        </td>
+                        <td className="py-4 px-4">
+                          <div className="flex flex-col items-start gap-1.5">
+                            <span className="font-caption uppercase tracking-[0.14em] text-[#666666] text-[10px]">
+                              {String(order.paymentMethod || 'COD').toUpperCase()}
+                            </span>
+                            <select
+                              aria-label={`Payment status for order ${order._id}`}
+                              title={
+                                order.refundId
+                                  ? `Refund ID: ${order.refundId}`
+                                  : undefined
+                              }
+                              disabled={updatingPaymentId === order._id}
+                              value={order.paymentStatus || 'Pending'}
+                              onChange={(e) =>
+                                handlePaymentStatusChange(order._id, e.target.value)
+                              }
+                              className={`border px-2.5 py-1 font-caption uppercase tracking-[0.12em] focus:outline-none disabled:opacity-50 transition-colors ${getPaymentBadgeClass(
+                                order.paymentStatus
+                              )}`}
+                            >
+                              {PAYMENT_STATUSES.map((ps) => (
+                                <option
+                                  key={ps}
+                                  value={ps}
+                                  className="bg-[#FFFFFF] text-[#1A1A1A]"
+                                >
+                                  {ps.toUpperCase()}
+                                </option>
+                              ))}
+                            </select>
+                            {(order.paymentStatus === 'Refunded' ||
+                              order.refundId) && (
+                              <span
+                                title={
+                                  order.refundId
+                                    ? `Razorpay Refund ID: ${order.refundId}`
+                                    : 'Refunded'
+                                }
+                                className="inline-flex items-center gap-1 font-caption text-[10px] tracking-[0.06em] text-[#8C1D18]"
+                              >
+                                {order.refundId
+                                  ? `Refund: ${order.refundId}`
+                                  : 'Refunded'}
+                              </span>
+                            )}
+                            {order.refundStatus === 'FAILED' && (
+                              <span className="font-caption uppercase text-[10px] tracking-[0.08em] text-[#BA1A1A]">
+                                Refund Failed
+                              </span>
+                            )}
+                          </div>
                         </td>
                         <td className="py-4 px-6">
                           <select
@@ -2478,6 +2858,29 @@ const AdminDashboard = () => {
               </button>
             </form>
           </div>
+        </div>
+      )}
+
+      {toastNotice && (
+        <div
+          role="status"
+          className={`fixed bottom-6 right-6 z-50 border px-5 py-3.5 shadow-sm flex items-center gap-3 max-w-sm ${
+            toastNotice.tone === 'error'
+              ? 'border-[#BA1A1A] bg-[#FCEAE8] text-[#8C1D18]'
+              : 'border-[#1A1A1A] bg-[#1A1A1A] text-[#FAF9F6]'
+          }`}
+        >
+          <span className="font-caption uppercase tracking-[0.14em] leading-relaxed">
+            {toastNotice.message}
+          </span>
+          <button
+            type="button"
+            onClick={() => setToastNotice(null)}
+            aria-label="Dismiss notification"
+            className="opacity-70 hover:opacity-100 shrink-0"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
         </div>
       )}
     </div>

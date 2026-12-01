@@ -1,9 +1,10 @@
 const crypto = require('crypto');
 const Order = require('../models/Order');
 const Product = require('../models/Product');
-const { sendOrderEmail } = require('../utils/sendEmail');
+const { sendOrderEmail, sendAdminNewOrderEmail } = require('../utils/sendEmail');
 const { generateInvoicePDF } = require('../utils/generateInvoicePDF');
 const { evaluateCoupon } = require('./couponController');
+const { getRazorpayInstance } = require('../utils/razorpay');
 const {
   calculateEstimatedDelivery,
   DEFAULT_DELIVERY_WINDOW,
@@ -236,6 +237,7 @@ const createOrder = async (req, res, next) => {
       shippingAddress,
       paymentMethod,
       paymentStatus,
+      paidAt: paymentStatus === 'Paid' ? new Date() : null,
       razorpayOrderId: razorpayOrderId || '',
       razorpayPaymentId: razorpayPaymentId || '',
       orderStatus: 'Placed',
@@ -252,6 +254,29 @@ const createOrder = async (req, res, next) => {
       order,
       type: 'CONFIRMATION',
     });
+
+    try {
+      const adminAlertResult = await sendAdminNewOrderEmail({
+        order,
+        customerName: req.user.name || shippingAddress.fullName,
+        customerEmail: req.user.email,
+      });
+      if (adminAlertResult?.sent) {
+        console.log(
+          `[ADMIN_EMAIL_SENT] provider=${adminAlertResult.provider || 'unknown'} orderId=${order._id} messageId=${adminAlertResult.messageId}`
+        );
+      } else {
+        console.warn(
+          `[ADMIN_EMAIL_SKIPPED] orderId=${order._id} reason=${
+            adminAlertResult?.error || adminAlertResult?.reason || 'Not sent'
+          }`
+        );
+      }
+    } catch (adminEmailErr) {
+      console.error(
+        `[ADMIN_EMAIL_ERROR] orderId=${order._id} error=${adminEmailErr.message}`
+      );
+    }
 
     res.status(201).json({
       success: true,
@@ -308,6 +333,195 @@ const getAllOrders = async (req, res, next) => {
   }
 };
 
+const ORDER_STATUS_MAP = {
+  placed: 'Placed',
+  packed: 'Packed',
+  shipped: 'Shipped',
+  delivered: 'Delivered',
+  cancelled: 'Cancelled',
+};
+
+const PAYMENT_STATUS_MAP = {
+  pending: 'Pending',
+  paid: 'Paid',
+  failed: 'Failed',
+  refunded: 'Refunded',
+  cancelled: 'Cancelled',
+};
+
+const restoreOrderVariantStock = async (order) => {
+  await Promise.all(
+    (order.items || []).map((item) =>
+      Product.findOneAndUpdate(
+        {
+          _id: item.product,
+          variants: {
+            $elemMatch: {
+              size: item.size,
+              color: new RegExp(`^${escapeRegex(item.color)}$`, 'i'),
+            },
+          },
+        },
+        {
+          $inc: { 'variants.$.stock': Number(item.quantity) || 0 },
+        }
+      )
+    )
+  );
+};
+
+const processOrderCancellation = async ({ order, emailOverride, nameOverride }) => {
+  if (order.orderStatus === 'Cancelled') {
+    return order;
+  }
+
+  // 1. Restore purchased variant stock (only once)
+  await restoreOrderVariantStock(order);
+
+  const wasPaid = String(order.paymentStatus || '').toUpperCase() === 'PAID';
+  const isRazorpay = String(order.paymentMethod || '').toUpperCase() === 'RAZORPAY';
+  const isCod = String(order.paymentMethod || '').toUpperCase() === 'COD';
+
+  order.orderStatus = 'Cancelled';
+
+  // 2. Payment / Refund handling
+  if (isCod) {
+    order.paymentStatus = 'Cancelled';
+  } else if (isRazorpay && wasPaid && order.razorpayPaymentId) {
+    try {
+      const razorpayInstance = getRazorpayInstance();
+      const refund = await razorpayInstance.payments.refund(
+        order.razorpayPaymentId,
+        {
+          amount: Math.round((Number(order.totalAmount) || 0) * 100),
+          notes: {
+            orderId: order._id.toString(),
+            reason: 'Order Cancelled',
+          },
+        }
+      );
+      order.refundId = refund?.id || '';
+      order.refundStatus = 'INITIATED';
+      order.paymentStatus = 'Refunded';
+      order.refundedAt = new Date();
+      console.log(
+        `[REFUND_INITIATED] orderId=${order._id} paymentId=${order.razorpayPaymentId} refundId=${order.refundId}`
+      );
+    } catch (refundErr) {
+      const errMsg =
+        refundErr?.error?.description || refundErr?.message || 'Refund failed';
+      order.refundStatus = 'FAILED';
+      console.error(
+        `[REFUND_ERROR] orderId=${order._id} paymentId=${order.razorpayPaymentId} error=${errMsg}`
+      );
+    }
+  }
+
+  const updatedOrder = await order.save();
+
+  await dispatchOrderEmail({
+    email: order.user?.email || emailOverride,
+    customerName:
+      order.user?.name || nameOverride || order.shippingAddress?.fullName,
+    order: updatedOrder,
+    type: 'CANCELLED',
+  });
+
+  return updatedOrder;
+};
+
+const applyAdminOrderUpdates = async ({
+  orderId,
+  orderStatus,
+  paymentStatus,
+  estimatedDeliveryDate,
+  deliveryWindow,
+}) => {
+  const order = await Order.findById(orderId).populate('user', 'name email');
+  if (!order) {
+    const err = new Error('Order not found');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  const previousStatus = order.orderStatus;
+
+  if (orderStatus !== undefined) {
+    const canonicalOrderStatus =
+      ORDER_STATUS_MAP[String(orderStatus).trim().toLowerCase()];
+    if (!canonicalOrderStatus) {
+      const err = new Error(
+        'Invalid orderStatus. Allowed: Placed, Packed, Shipped, Delivered, Cancelled'
+      );
+      err.statusCode = 400;
+      throw err;
+    }
+
+    if (canonicalOrderStatus === 'Cancelled' && previousStatus !== 'Cancelled') {
+      if (estimatedDeliveryDate !== undefined) {
+        order.estimatedDeliveryDate = String(estimatedDeliveryDate || '').trim();
+      }
+      if (deliveryWindow !== undefined && String(deliveryWindow).trim()) {
+        order.deliveryWindow = String(deliveryWindow).trim();
+      }
+      return await processOrderCancellation({ order });
+    }
+
+    order.orderStatus = canonicalOrderStatus;
+  }
+
+  if (paymentStatus !== undefined) {
+    const canonicalPaymentStatus =
+      PAYMENT_STATUS_MAP[String(paymentStatus).trim().toLowerCase()];
+    if (!canonicalPaymentStatus) {
+      const err = new Error(
+        'Invalid paymentStatus. Allowed: Pending, Paid, Failed, Refunded, Cancelled'
+      );
+      err.statusCode = 400;
+      throw err;
+    }
+    order.paymentStatus = canonicalPaymentStatus;
+    if (canonicalPaymentStatus === 'Paid') {
+      order.paidAt = order.paidAt || new Date();
+    } else if (['Pending', 'Failed', 'Cancelled'].includes(canonicalPaymentStatus)) {
+      order.paidAt = null;
+    }
+  } else if (
+    String(order.orderStatus || '').toUpperCase() === 'DELIVERED' &&
+    String(order.paymentMethod || '').toUpperCase() === 'COD' &&
+    String(order.paymentStatus || '').toUpperCase() === 'PENDING'
+  ) {
+    // Auto-mark COD orders as Paid upon Delivery
+    order.paymentStatus = 'Paid';
+    order.paidAt = new Date();
+  }
+
+  if (estimatedDeliveryDate !== undefined) {
+    order.estimatedDeliveryDate = String(estimatedDeliveryDate || '').trim();
+  }
+
+  if (deliveryWindow !== undefined && String(deliveryWindow).trim()) {
+    order.deliveryWindow = String(deliveryWindow).trim();
+  }
+
+  const updatedOrder = await order.save();
+
+  if (
+    orderStatus !== undefined &&
+    updatedOrder.orderStatus !== previousStatus &&
+    ['Shipped', 'Delivered'].includes(updatedOrder.orderStatus)
+  ) {
+    await dispatchOrderEmail({
+      email: order.user?.email,
+      customerName: order.user?.name || updatedOrder.shippingAddress?.fullName,
+      order: updatedOrder,
+      type: 'STATUS_UPDATE',
+    });
+  }
+
+  return updatedOrder;
+};
+
 // @desc    Update order status (Admin)
 // @route   PUT /api/orders/:id/status
 // @access  Private/Admin
@@ -320,65 +534,50 @@ const updateOrderStatus = async (req, res, next) => {
       deliveryWindow,
     } = req.body;
 
-    const order = await Order.findById(req.params.id).populate(
-      'user',
-      'name email'
-    );
-    if (!order) {
-      res.status(404);
-      throw new Error('Order not found');
-    }
-
-    const previousStatus = order.orderStatus;
-
-    if (orderStatus !== undefined) {
-      const allowedStatuses = ['Placed', 'Packed', 'Shipped', 'Delivered', 'Cancelled'];
-      if (!allowedStatuses.includes(orderStatus)) {
-        res.status(400);
-        throw new Error(`Invalid orderStatus. Allowed: ${allowedStatuses.join(', ')}`);
-      }
-      order.orderStatus = orderStatus;
-    }
-
-    if (paymentStatus !== undefined) {
-      const allowedPaymentStatuses = ['Pending', 'Paid', 'Failed'];
-      if (!allowedPaymentStatuses.includes(paymentStatus)) {
-        res.status(400);
-        throw new Error(
-          `Invalid paymentStatus. Allowed: ${allowedPaymentStatuses.join(', ')}`
-        );
-      }
-      order.paymentStatus = paymentStatus;
-    }
-
-    if (estimatedDeliveryDate !== undefined) {
-      order.estimatedDeliveryDate = String(estimatedDeliveryDate || '').trim();
-    }
-
-    if (deliveryWindow !== undefined && String(deliveryWindow).trim()) {
-      order.deliveryWindow = String(deliveryWindow).trim();
-    }
-
-    const updatedOrder = await order.save();
-
-    if (
-      orderStatus !== undefined &&
-      orderStatus !== previousStatus &&
-      ['Shipped', 'Delivered'].includes(updatedOrder.orderStatus)
-    ) {
-      await dispatchOrderEmail({
-        email: order.user?.email,
-        customerName: order.user?.name || updatedOrder.shippingAddress?.fullName,
-        order: updatedOrder,
-        type: 'STATUS_UPDATE',
-      });
-    }
+    const updatedOrder = await applyAdminOrderUpdates({
+      orderId: req.params.id,
+      orderStatus,
+      paymentStatus,
+      estimatedDeliveryDate,
+      deliveryWindow,
+    });
 
     res.status(200).json({
       success: true,
       order: updatedOrder,
     });
   } catch (error) {
+    if (error.statusCode) {
+      res.status(error.statusCode);
+    }
+    next(error);
+  }
+};
+
+// @desc    Update order payment status independently (Admin)
+// @route   PUT /api/orders/:id/payment-status
+// @access  Private/Admin
+const updatePaymentStatus = async (req, res, next) => {
+  try {
+    const { paymentStatus } = req.body;
+    if (paymentStatus === undefined) {
+      res.status(400);
+      throw new Error('paymentStatus is required');
+    }
+
+    const updatedOrder = await applyAdminOrderUpdates({
+      orderId: req.params.id,
+      paymentStatus,
+    });
+
+    res.status(200).json({
+      success: true,
+      order: updatedOrder,
+    });
+  } catch (error) {
+    if (error.statusCode) {
+      res.status(error.statusCode);
+    }
     next(error);
   }
 };
@@ -414,35 +613,10 @@ const cancelOrder = async (req, res, next) => {
       );
     }
 
-    // Restore purchased item quantities back to matching Product variant stock
-    await Promise.all(
-      (order.items || []).map((item) =>
-        Product.findOneAndUpdate(
-          {
-            _id: item.product,
-            variants: {
-              $elemMatch: {
-                size: item.size,
-                color: new RegExp(`^${escapeRegex(item.color)}$`, 'i'),
-              },
-            },
-          },
-          {
-            $inc: { 'variants.$.stock': Number(item.quantity) || 0 },
-          }
-        )
-      )
-    );
-
-    order.orderStatus = 'Cancelled';
-    const updatedOrder = await order.save();
-
-    await dispatchOrderEmail({
-      email: order.user?.email || req.user.email,
-      customerName:
-        order.user?.name || req.user.name || order.shippingAddress?.fullName,
-      order: updatedOrder,
-      type: 'CANCELLED',
+    const updatedOrder = await processOrderCancellation({
+      order,
+      emailOverride: req.user.email,
+      nameOverride: req.user.name,
     });
 
     res.status(200).json({
@@ -459,5 +633,6 @@ module.exports = {
   getMyOrders,
   getAllOrders,
   updateOrderStatus,
+  updatePaymentStatus,
   cancelOrder,
 };

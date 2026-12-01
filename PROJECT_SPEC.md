@@ -113,6 +113,6 @@ GET /api/orders/my-orders (Customer order history)
 GET /api/orders & PUT /api/orders/:id/status (Admin only)
 
 5. Seed Data Requirement
-Create a backend/seeder.js script with 1 Admin user (deep@atelier.in / deep@0826) and 8 luxury clothing products across Men, Women, and Outerwear with realistic variants and stock counts so the storefront looks populated immediately.
+Create a backend/seeder.js script with 1 Admin user (deep@atelier.in / deep@0826) and 8 luxury clothing products across Men, Women, and Outerwear with realistic variants and stock counts so the storefront looks populated immediately.   atelier-studio-89x
 
 https://github.com/Deep-Ahir/atelier-ecommerce.git

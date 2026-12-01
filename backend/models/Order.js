@@ -66,8 +66,12 @@ const orderSchema = new mongoose.Schema(
     },
     paymentStatus: {
       type: String,
-      enum: ['Pending', 'Paid', 'Failed'],
+      enum: ['Pending', 'Paid', 'Failed', 'Refunded', 'Cancelled'],
       default: 'Pending',
+    },
+    paidAt: {
+      type: Date,
+      default: null,
     },
     razorpayOrderId: {
       type: String,
@@ -76,6 +80,20 @@ const orderSchema = new mongoose.Schema(
     razorpayPaymentId: {
       type: String,
       default: '',
+    },
+    refundId: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    refundStatus: {
+      type: String,
+      enum: ['NONE', 'INITIATED', 'PROCESSED', 'FAILED'],
+      default: 'NONE',
+    },
+    refundedAt: {
+      type: Date,
+      default: null,
     },
     orderStatus: {
       type: String,

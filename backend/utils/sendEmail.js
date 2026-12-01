@@ -59,9 +59,16 @@ const buildOrderEmailHtml = ({ order, customerName, type = 'CONFIRMATION' }) => 
       intro: `Your archival selection (${orderRef}) has been delivered. We trust each silhouette brings enduring poise to your wardrobe.`,
     },
     Cancelled: {
-      heading: 'Order Cancelled',
+      heading:
+        order.paymentStatus === 'Refunded' || order.refundStatus === 'INITIATED'
+          ? 'Order Cancelled & Refund Initiated'
+          : 'Order Cancelled',
       intro: `Your Atelier order (${orderRef}) has been cancelled as requested. Reserved archival stock has been returned to our studio inventory.${
-        order.paymentStatus === 'Paid'
+        order.paymentStatus === 'Refunded' || order.refundStatus === 'INITIATED'
+          ? ` A full refund of ${formatINR(order.totalAmount)} has been automatically initiated via Razorpay${
+              order.refundId ? ` (Refund ID: ${order.refundId})` : ''
+            } and will reflect in your original payment method within 5–7 business days.`
+          : order.paymentStatus === 'Paid'
           ? ' Any captured payment will be refunded to your original payment method within 5–7 business days.'
           : ''
       }`,
@@ -363,7 +370,9 @@ const sendOrderEmail = async ({
     const orderRef = `#ATL-${String(order._id).slice(-6).toUpperCase()}`;
     const subject =
       type === 'CANCELLED' || order.orderStatus === 'Cancelled'
-        ? `ATELIER — Order Cancelled ${orderRef}`
+        ? order.paymentStatus === 'Refunded' || order.refundStatus === 'INITIATED'
+          ? `ATELIER — Order Cancelled & Refund Initiated ${orderRef}`
+          : `ATELIER — Order Cancelled ${orderRef}`
         : type === 'STATUS_UPDATE'
         ? `ATELIER — Order ${orderRef} ${order.orderStatus}`
         : `ATELIER — Order Confirmation ${orderRef}`;
@@ -376,8 +385,170 @@ const sendOrderEmail = async ({
   }
 };
 
+const buildAdminNewOrderEmailHtml = ({ order, customerName, customerEmail }) => {
+  const orderRef = `#ATL-${String(order._id).slice(-6).toUpperCase()}`;
+  const addr = order.shippingAddress || {};
+  const placedAt = new Date(order.createdAt || Date.now()).toLocaleString('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  });
+  const paymentBadge = `${String(order.paymentMethod || 'COD').toUpperCase()} - ${String(
+    order.paymentStatus || 'Pending'
+  ).toUpperCase()}`;
+
+  const itemRows = (order.items || [])
+    .map(
+      (item) => `
+      <tr>
+        <td style="padding:12px 0;border-bottom:1px solid #E5E0D8;vertical-align:top;">
+          <div style="font-family:Georgia,'Playfair Display',serif;font-size:14px;color:#1A1A1A;">
+            ${escapeHtml(item.title)}
+          </div>
+          <div style="font-size:11px;letter-spacing:0.1em;text-transform:uppercase;color:#666666;margin-top:3px;">
+            Color: ${escapeHtml(item.color)} | Size: ${escapeHtml(item.size)} | Qty: ${
+        Number(item.quantity) || 1
+      }
+          </div>
+        </td>
+        <td style="padding:12px 0;border-bottom:1px solid #E5E0D8;text-align:right;vertical-align:top;font-size:13px;color:#1A1A1A;white-space:nowrap;">
+          ${escapeHtml(formatINR((Number(item.price) || 0) * (Number(item.quantity) || 1)))}
+        </td>
+      </tr>
+    `
+    )
+    .join('');
+
+  return `
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>New Order Received — ${escapeHtml(orderRef)}</title>
+</head>
+<body style="margin:0;padding:0;background-color:#FAF9F6;color:#1A1A1A;font-family:'Inter',Helvetica,Arial,sans-serif;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#FAF9F6;padding:32px 16px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;background-color:#FFFFFF;border:1px solid #E5E0D8;">
+          <tr>
+            <td style="padding:26px 32px;border-bottom:1px solid #E5E0D8;background-color:#1A1A1A;color:#FAF9F6;">
+              <div style="font-size:10px;letter-spacing:0.2em;text-transform:uppercase;color:#D6CFC2;margin-bottom:6px;">
+                ATELIER STUDIO ALERT
+              </div>
+              <div style="font-family:Georgia,'Playfair Display',serif;font-size:22px;font-weight:400;">
+                New Order Received — ${escapeHtml(orderRef)} (${escapeHtml(formatINR(order.totalAmount))})
+              </div>
+            </td>
+          </tr>
+
+          <tr>
+            <td style="padding:20px 32px;background-color:#FAF9F6;border-bottom:1px solid #E5E0D8;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                  <td style="font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:#666666;vertical-align:top;">
+                    Order ID &amp; Time<br />
+                    <span style="color:#1A1A1A;font-size:13px;display:inline-block;margin-top:4px;">${escapeHtml(orderRef)}</span><br />
+                    <span style="color:#666666;font-size:11px;display:inline-block;margin-top:2px;">${escapeHtml(placedAt)} IST</span>
+                  </td>
+                  <td style="font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:#666666;text-align:right;vertical-align:top;">
+                    Payment Status<br />
+                    <span style="color:#1A1A1A;font-size:13px;display:inline-block;margin-top:4px;font-weight:600;">${escapeHtml(paymentBadge)}</span>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <tr>
+            <td style="padding:20px 32px;border-bottom:1px solid #E5E0D8;">
+              <div style="font-size:10px;letter-spacing:0.18em;text-transform:uppercase;color:#666666;margin-bottom:8px;">
+                Customer &amp; Shipping Destination
+              </div>
+              <div style="font-size:13px;line-height:1.6;color:#1A1A1A;">
+                <strong>${escapeHtml(customerName || addr.fullName || 'Client')}</strong><br />
+                Email: ${escapeHtml(customerEmail || 'N/A')} &nbsp;|&nbsp; Phone: ${escapeHtml(addr.phone || 'N/A')}<br />
+                ${escapeHtml(addr.street || '')}<br />
+                ${escapeHtml(addr.city || '')}, ${escapeHtml(addr.state || '')} — ${escapeHtml(addr.pincode || '')}
+              </div>
+            </td>
+          </tr>
+
+          <tr>
+            <td style="padding:20px 32px 8px 32px;">
+              <div style="font-size:10px;letter-spacing:0.18em;text-transform:uppercase;color:#666666;padding-bottom:8px;border-bottom:1px solid #1A1A1A;">
+                Ordered Items
+              </div>
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+                ${itemRows}
+              </table>
+            </td>
+          </tr>
+
+          <tr>
+            <td style="padding:18px 32px 26px 32px;background-color:#FAF9F6;border-top:1px solid #E5E0D8;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                  <td style="font-size:12px;letter-spacing:0.14em;text-transform:uppercase;color:#1A1A1A;">
+                    Total Order Amount
+                  </td>
+                  <td style="font-family:Georgia,'Playfair Display',serif;font-size:20px;color:#1A1A1A;text-align:right;">
+                    ${escapeHtml(formatINR(order.totalAmount))}
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>
+  `;
+};
+
+const sendAdminNewOrderEmail = async ({ order, customerName, customerEmail }) => {
+  try {
+    const adminEmail = (
+      process.env.ADMIN_EMAIL ||
+      process.env.SENDER_EMAIL ||
+      process.env.EMAIL_USER ||
+      ''
+    ).trim();
+
+    if (!adminEmail) {
+      console.warn(
+        'Admin new-order alert skipped: ADMIN_EMAIL, SENDER_EMAIL, or EMAIL_USER not configured'
+      );
+      return { skipped: true, reason: 'Admin recipient email missing' };
+    }
+
+    const orderRef = `#ATL-${String(order._id).slice(-6).toUpperCase()}`;
+    const subject = `New Order Received — ${orderRef} (${formatINR(
+      order.totalAmount
+    )})`;
+    const html = buildAdminNewOrderEmailHtml({
+      order,
+      customerName,
+      customerEmail,
+    });
+
+    return await sendEmail({ to: adminEmail, subject, html });
+  } catch (error) {
+    console.error(`Admin order alert email error: ${error.message}`);
+    return { sent: false, error: error.message };
+  }
+};
+
 module.exports = {
   sendEmail,
   sendOrderEmail,
+  sendAdminNewOrderEmail,
   buildOrderEmailHtml,
 };
