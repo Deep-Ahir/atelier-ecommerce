@@ -26,6 +26,25 @@ const categorySchema = new mongoose.Schema(
       default: '',
       trim: true,
     },
+    imageUrl: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    public_id: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    group: {
+      type: String,
+      default: 'Topwear',
+      trim: true,
+    },
+    displayOrder: {
+      type: Number,
+      default: 0,
+    },
   },
   { timestamps: true }
 );

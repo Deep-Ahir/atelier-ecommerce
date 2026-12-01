@@ -23,6 +23,7 @@ import { ALL_SIZES, formatINR, getTotalStock, handleImageError, PLACEHOLDER_IMAG
 const ORDER_STATUSES = ['Placed', 'Packed', 'Shipped', 'Delivered', 'Cancelled'];
 const PAYMENT_STATUSES = ['Pending', 'Paid', 'Failed', 'Refunded', 'Cancelled'];
 const DEPARTMENTS = ['Men', 'Women'];
+const CATEGORY_GROUPS = ['Topwear', 'Bottomwear & Outerwear', 'Accessories'];
 
 const getPaymentBadgeClass = (status) => {
   const normalized = String(status || '').toUpperCase();
@@ -87,11 +88,32 @@ const AdminDashboard = () => {
     parentDepartment: 'Women',
     name: '',
     description: '',
+    group: 'Topwear',
+    displayOrder: 0,
+    imageUrl: '',
   });
+  const [categoryFile, setCategoryFile] = useState(null);
+  const [categoryFilePreview, setCategoryFilePreview] = useState('');
   const [categorySaving, setCategorySaving] = useState(false);
   const [categoryError, setCategoryError] = useState('');
   const [categorySuccess, setCategorySuccess] = useState('');
   const [deletingCategoryId, setDeletingCategoryId] = useState('');
+
+  // Edit Category Modal State
+  const [categoryModalOpen, setCategoryModalOpen] = useState(false);
+  const [editingCategoryId, setEditingCategoryId] = useState(null);
+  const [editCategoryForm, setEditCategoryForm] = useState({
+    parentDepartment: 'Women',
+    name: '',
+    description: '',
+    group: 'Topwear',
+    displayOrder: 0,
+    imageUrl: '',
+  });
+  const [editCategoryFile, setEditCategoryFile] = useState(null);
+  const [editCategoryPreview, setEditCategoryPreview] = useState('');
+  const [savingCategoryEdit, setSavingCategoryEdit] = useState(false);
+  const [categoryEditError, setCategoryEditError] = useState('');
 
   // Color Palette Manager State
   const [colorForm, setColorForm] = useState({ name: '', hex: '#1A1A1A' });
@@ -425,12 +447,30 @@ const AdminDashboard = () => {
     }
     setCategorySaving(true);
     try {
-      const { data } = await api.post('/categories', {
-        parentDepartment: categoryForm.parentDepartment,
-        name: categoryForm.name.trim(),
-        description: categoryForm.description.trim(),
+      const formData = new FormData();
+      formData.append('parentDepartment', categoryForm.parentDepartment);
+      formData.append('name', categoryForm.name.trim());
+      formData.append('description', categoryForm.description.trim());
+      formData.append('group', categoryForm.group || 'Topwear');
+      formData.append('displayOrder', String(Number(categoryForm.displayOrder) || 0));
+      if (categoryFile) {
+        formData.append('image', categoryFile);
+      } else if (categoryForm.imageUrl.trim()) {
+        formData.append('imageUrl', categoryForm.imageUrl.trim());
+      }
+
+      const { data } = await api.post('/categories', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
       });
-      setCategoryForm((prev) => ({ ...prev, name: '', description: '' }));
+      setCategoryForm((prev) => ({
+        ...prev,
+        name: '',
+        description: '',
+        imageUrl: '',
+        displayOrder: 0,
+      }));
+      setCategoryFile(null);
+      setCategoryFilePreview('');
       setCategorySuccess(
         `Added "${data.category.name}" under ${data.category.parentDepartment}.`
       );
@@ -441,6 +481,67 @@ const AdminDashboard = () => {
       );
     } finally {
       setCategorySaving(false);
+    }
+  };
+
+  const openEditCategoryModal = (cat) => {
+    setEditingCategoryId(cat._id);
+    setEditCategoryForm({
+      parentDepartment: cat.parentDepartment || 'Women',
+      name: cat.name || '',
+      description: cat.description || '',
+      group: cat.group || 'Topwear',
+      displayOrder: Number(cat.displayOrder ?? 0),
+      imageUrl: cat.imageUrl || '',
+    });
+    setEditCategoryFile(null);
+    setEditCategoryPreview('');
+    setCategoryEditError('');
+    setCategoryModalOpen(true);
+  };
+
+  const handleSaveCategoryEdit = async (e) => {
+    e.preventDefault();
+    setCategoryEditError('');
+    if (!editCategoryForm.name.trim()) {
+      setCategoryEditError('Category name is required.');
+      return;
+    }
+    setSavingCategoryEdit(true);
+    try {
+      const formData = new FormData();
+      formData.append('parentDepartment', editCategoryForm.parentDepartment);
+      formData.append('name', editCategoryForm.name.trim());
+      formData.append('description', editCategoryForm.description.trim());
+      formData.append('group', editCategoryForm.group || 'Topwear');
+      formData.append(
+        'displayOrder',
+        String(Number(editCategoryForm.displayOrder) || 0)
+      );
+      if (editCategoryFile) {
+        formData.append('image', editCategoryFile);
+      } else {
+        formData.append('imageUrl', editCategoryForm.imageUrl.trim());
+      }
+
+      await api.put(`/categories/${editingCategoryId}`, formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      setCategoryModalOpen(false);
+      setEditingCategoryId(null);
+      setEditCategoryFile(null);
+      setEditCategoryPreview('');
+      setToastNotice({
+        message: `Updated "${editCategoryForm.name.trim()}".`,
+        tone: 'dark',
+      });
+      await fetchData();
+    } catch (err) {
+      setCategoryEditError(
+        err.response?.data?.message || 'Unable to update category.'
+      );
+    } finally {
+      setSavingCategoryEdit(false);
     }
   };
 
@@ -1845,72 +1946,159 @@ const AdminDashboard = () => {
 
               <form
                 onSubmit={handleCreateCategory}
-                className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end"
+                className="space-y-4"
               >
-                <div className="md:col-span-3">
-                  <label className="font-caption uppercase tracking-[0.14em] text-[#666666] block mb-1">
-                    Department
-                  </label>
-                  <select
-                    value={categoryForm.parentDepartment}
-                    onChange={(e) =>
-                      setCategoryForm({
-                        ...categoryForm,
-                        parentDepartment: e.target.value,
-                      })
-                    }
-                    className="w-full bg-transparent border-b border-[#E5E0D8] focus:border-[#1A1A1A] py-2 font-body-md focus:outline-none"
-                  >
-                    {DEPARTMENTS.map((dept) => (
-                      <option key={dept} value={dept}>
-                        {dept}
-                      </option>
-                    ))}
-                  </select>
+                <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
+                  <div className="md:col-span-2">
+                    <label className="font-caption uppercase tracking-[0.14em] text-[#666666] block mb-1">
+                      Department
+                    </label>
+                    <select
+                      value={categoryForm.parentDepartment}
+                      onChange={(e) =>
+                        setCategoryForm({
+                          ...categoryForm,
+                          parentDepartment: e.target.value,
+                        })
+                      }
+                      className="w-full bg-transparent border-b border-[#E5E0D8] focus:border-[#1A1A1A] py-2 font-body-md focus:outline-none"
+                    >
+                      {DEPARTMENTS.map((dept) => (
+                        <option key={dept} value={dept}>
+                          {dept}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="md:col-span-3">
+                    <label className="font-caption uppercase tracking-[0.14em] text-[#666666] block mb-1">
+                      Sub-Category Name
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={categoryForm.name}
+                      onChange={(e) =>
+                        setCategoryForm({ ...categoryForm, name: e.target.value })
+                      }
+                      placeholder="e.g. Tailored Blazers"
+                      className="w-full bg-transparent border-b border-[#E5E0D8] focus:border-[#1A1A1A] py-2 font-body-md focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="md:col-span-3">
+                    <label className="font-caption uppercase tracking-[0.14em] text-[#666666] block mb-1">
+                      Home Display Group
+                    </label>
+                    <select
+                      value={categoryForm.group}
+                      onChange={(e) =>
+                        setCategoryForm({ ...categoryForm, group: e.target.value })
+                      }
+                      className="w-full bg-transparent border-b border-[#E5E0D8] focus:border-[#1A1A1A] py-2 font-body-md focus:outline-none"
+                    >
+                      {CATEGORY_GROUPS.map((grp) => (
+                        <option key={grp} value={grp}>
+                          {grp}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="md:col-span-2">
+                    <label className="font-caption uppercase tracking-[0.14em] text-[#666666] block mb-1">
+                      Display Order
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={categoryForm.displayOrder}
+                      onChange={(e) =>
+                        setCategoryForm({
+                          ...categoryForm,
+                          displayOrder: e.target.value,
+                        })
+                      }
+                      className="w-full bg-transparent border-b border-[#E5E0D8] focus:border-[#1A1A1A] py-2 font-body-md focus:outline-none tabular-nums"
+                    />
+                  </div>
+
+                  <div className="md:col-span-2">
+                    <button
+                      type="submit"
+                      disabled={categorySaving}
+                      className="w-full py-2.5 px-4 bg-[#1A1A1A] text-[#FAF9F6] hover:bg-[#333333] font-caption uppercase tracking-[0.16em] transition-colors disabled:opacity-50"
+                    >
+                      {categorySaving ? 'Saving...' : '+ Add'}
+                    </button>
+                  </div>
                 </div>
 
-                <div className="md:col-span-4">
-                  <label className="font-caption uppercase tracking-[0.14em] text-[#666666] block mb-1">
-                    Sub-Category Name
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={categoryForm.name}
-                    onChange={(e) =>
-                      setCategoryForm({ ...categoryForm, name: e.target.value })
-                    }
-                    placeholder="e.g. Tailored Blazers"
-                    className="w-full bg-transparent border-b border-[#E5E0D8] focus:border-[#1A1A1A] py-2 font-body-md focus:outline-none"
-                  />
-                </div>
+                <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center bg-[#FAF9F6] border border-[#E5E0D8] p-4">
+                  <div className="md:col-span-4">
+                    <label className="font-caption uppercase tracking-[0.14em] text-[#666666] block mb-1">
+                      Description (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={categoryForm.description}
+                      onChange={(e) =>
+                        setCategoryForm({
+                          ...categoryForm,
+                          description: e.target.value,
+                        })
+                      }
+                      placeholder="Brief editorial summary"
+                      className="w-full bg-transparent border-b border-[#E5E0D8] focus:border-[#1A1A1A] py-1.5 font-body-md text-xs focus:outline-none"
+                    />
+                  </div>
 
-                <div className="md:col-span-3">
-                  <label className="font-caption uppercase tracking-[0.14em] text-[#666666] block mb-1">
-                    Description (Optional)
-                  </label>
-                  <input
-                    type="text"
-                    value={categoryForm.description}
-                    onChange={(e) =>
-                      setCategoryForm({
-                        ...categoryForm,
-                        description: e.target.value,
-                      })
-                    }
-                    placeholder="Brief editorial summary"
-                    className="w-full bg-transparent border-b border-[#E5E0D8] focus:border-[#1A1A1A] py-2 font-body-md focus:outline-none"
-                  />
-                </div>
+                  <div className="md:col-span-3">
+                    <label className="font-caption uppercase tracking-[0.14em] text-[#666666] block mb-1.5">
+                      Cover Image (Cloudinary)
+                    </label>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0] || null;
+                        setCategoryFile(f);
+                        setCategoryFilePreview(f ? URL.createObjectURL(f) : '');
+                      }}
+                      className="w-full text-xs text-[#666666]"
+                    />
+                  </div>
 
-                <div className="md:col-span-2">
-                  <button
-                    type="submit"
-                    disabled={categorySaving}
-                    className="w-full py-2.5 px-4 bg-[#1A1A1A] text-[#FAF9F6] hover:bg-[#333333] font-caption uppercase tracking-[0.16em] transition-colors disabled:opacity-50"
-                  >
-                    {categorySaving ? 'Saving...' : '+ Add'}
-                  </button>
+                  <div className="md:col-span-4">
+                    <label className="font-caption uppercase tracking-[0.14em] text-[#666666] block mb-1">
+                      Or Cover Image URL
+                    </label>
+                    <input
+                      type="url"
+                      value={categoryForm.imageUrl}
+                      onChange={(e) => {
+                        setCategoryFile(null);
+                        setCategoryFilePreview('');
+                        setCategoryForm({ ...categoryForm, imageUrl: e.target.value });
+                      }}
+                      placeholder="https://images.unsplash.com/..."
+                      className="w-full bg-transparent border-b border-[#E5E0D8] focus:border-[#1A1A1A] py-1.5 font-body-md text-xs focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="md:col-span-1 flex justify-end">
+                    {(categoryFilePreview || categoryForm.imageUrl) && (
+                      <div className="w-10 aspect-[4/5] bg-[#EAE6DF] border border-[#E5E0D8] overflow-hidden shrink-0">
+                        <img
+                          src={categoryFilePreview || categoryForm.imageUrl}
+                          alt="Cover preview"
+                          onError={handleImageError}
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
+                    )}
+                  </div>
                 </div>
               </form>
             </div>
@@ -1951,40 +2139,68 @@ const AdminDashboard = () => {
                             key={cat._id}
                             className="px-6 py-4 flex items-center justify-between gap-4 hover:bg-[#FAF9F6]"
                           >
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-2.5">
-                                <span className="font-body-md font-medium text-[#1A1A1A]">
-                                  {cat.name}
-                                </span>
-                                <span className="font-caption uppercase tracking-[0.12em] px-2 py-0.5 border border-[#E5E0D8] bg-[#FAF9F6] text-[#666666] tabular-nums">
-                                  {cat.productCount || 0}{' '}
-                                  {cat.productCount === 1 ? 'Piece' : 'Pieces'}
-                                </span>
+                            <div className="flex items-center gap-4 min-w-0">
+                              <div className="w-11 aspect-[4/5] bg-[#EAE6DF] border border-[#E5E0D8] overflow-hidden shrink-0">
+                                <img
+                                  src={cat.imageUrl || PLACEHOLDER_IMAGE_URL}
+                                  alt={cat.name}
+                                  onError={handleImageError}
+                                  className="w-full h-full object-cover"
+                                />
                               </div>
-                              {cat.description && (
-                                <p className="font-caption text-[#666666] mt-1 truncate">
-                                  {cat.description}
-                                </p>
-                              )}
+                              <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="font-body-md font-medium text-[#1A1A1A]">
+                                    {cat.name}
+                                  </span>
+                                  <span className="font-caption uppercase tracking-[0.12em] px-2 py-0.5 border border-[#E5E0D8] bg-[#FAF9F6] text-[#666666] tabular-nums">
+                                    {cat.productCount || 0}{' '}
+                                    {cat.productCount === 1 ? 'Piece' : 'Pieces'}
+                                  </span>
+                                  {cat.group && (
+                                    <span className="font-caption uppercase tracking-[0.1em] px-2 py-0.5 border border-[#E5E0D8] bg-[#FFFFFF] text-[#1A1A1A]">
+                                      {cat.group}
+                                    </span>
+                                  )}
+                                  <span className="font-caption uppercase tracking-[0.1em] text-[#666666] tabular-nums">
+                                    #{cat.displayOrder ?? 0}
+                                  </span>
+                                </div>
+                                {cat.description && (
+                                  <p className="font-caption text-[#666666] mt-1 truncate">
+                                    {cat.description}
+                                  </p>
+                                )}
+                              </div>
                             </div>
 
-                            <button
-                              type="button"
-                              disabled={deletingCategoryId === cat._id}
-                              onClick={() => handleDeleteCategory(cat)}
-                              title={
-                                cat.productCount > 0
-                                  ? `Assigned to ${cat.productCount} product(s)`
-                                  : `Delete ${cat.name}`
-                              }
-                              className={`p-1.5 transition-colors ${
-                                cat.productCount > 0
-                                  ? 'text-[#A09D97] hover:text-[#BA1A1A]'
-                                  : 'text-[#666666] hover:text-[#BA1A1A]'
-                              }`}
-                            >
-                              <Trash2 className="w-4 h-4" strokeWidth={1.35} />
-                            </button>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => openEditCategoryModal(cat)}
+                                title={`Edit ${cat.name}`}
+                                className="p-1.5 text-[#666666] hover:text-[#1A1A1A] transition-colors"
+                              >
+                                <Edit3 className="w-4 h-4" strokeWidth={1.35} />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={deletingCategoryId === cat._id}
+                                onClick={() => handleDeleteCategory(cat)}
+                                title={
+                                  cat.productCount > 0
+                                    ? `Assigned to ${cat.productCount} product(s)`
+                                    : `Delete ${cat.name}`
+                                }
+                                className={`p-1.5 transition-colors ${
+                                  cat.productCount > 0
+                                    ? 'text-[#A09D97] hover:text-[#BA1A1A]'
+                                    : 'text-[#666666] hover:text-[#BA1A1A]'
+                                }`}
+                              >
+                                <Trash2 className="w-4 h-4" strokeWidth={1.35} />
+                              </button>
+                            </div>
                           </div>
                         ))}
                       </div>
@@ -3369,6 +3585,209 @@ const AdminDashboard = () => {
                   : editingHeroId
                   ? 'Save Hero Slide'
                   : 'Create Hero Slide'}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Category Modal */}
+      {categoryModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-[#1A1A1A]/50 backdrop-blur-[2px]"
+            onClick={() => !savingCategoryEdit && setCategoryModalOpen(false)}
+          />
+          <div className="relative z-10 w-full max-w-xl bg-[#FFFFFF] border border-[#E5E0D8] p-8 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-start justify-between pb-4 border-b border-[#E5E0D8] mb-6">
+              <div>
+                <span className="font-caption uppercase tracking-[0.18em] text-[#666666] block mb-1">
+                  Category Merchandising
+                </span>
+                <h2 className="font-headline-sm text-[#1A1A1A]">
+                  Edit Category Cover & Group
+                </h2>
+              </div>
+              <button
+                type="button"
+                disabled={savingCategoryEdit}
+                onClick={() => setCategoryModalOpen(false)}
+                className="text-[#1A1A1A] hover:opacity-60 p-1"
+              >
+                <X className="w-5 h-5" strokeWidth={1.35} />
+              </button>
+            </div>
+
+            {categoryEditError && (
+              <div className="mb-5 border border-[#BA1A1A] bg-[#FFDAD6]/40 px-4 py-3 font-body-md text-[#93000A]">
+                {categoryEditError}
+              </div>
+            )}
+
+            <form onSubmit={handleSaveCategoryEdit} className="space-y-5">
+              {(editCategoryPreview || editCategoryForm.imageUrl) && (
+                <div className="flex justify-center">
+                  <div className="relative w-36 aspect-[4/5] bg-[#EAE6DF] border border-[#E5E0D8] overflow-hidden">
+                    <img
+                      src={editCategoryPreview || editCategoryForm.imageUrl}
+                      alt={editCategoryForm.name || 'Category cover'}
+                      onError={handleImageError}
+                      className="w-full h-full object-cover object-center"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent flex items-end justify-center p-3">
+                      <span className="font-caption uppercase tracking-[0.18em] text-[11px] font-semibold text-white text-center">
+                        {editCategoryForm.name || 'CATEGORY'}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-[#FAF9F6] border border-[#E5E0D8] p-4">
+                <div>
+                  <label className="font-caption uppercase tracking-[0.14em] text-[#666666] block mb-1.5">
+                    Upload Cover (Cloudinary)
+                  </label>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0] || null;
+                      setEditCategoryFile(f);
+                      setEditCategoryPreview(f ? URL.createObjectURL(f) : '');
+                    }}
+                    className="w-full text-xs text-[#666666]"
+                  />
+                </div>
+                <div>
+                  <label className="font-caption uppercase tracking-[0.14em] text-[#666666] block mb-1">
+                    Or Cover Image URL
+                  </label>
+                  <input
+                    type="url"
+                    value={editCategoryForm.imageUrl}
+                    onChange={(e) => {
+                      setEditCategoryFile(null);
+                      setEditCategoryPreview('');
+                      setEditCategoryForm({
+                        ...editCategoryForm,
+                        imageUrl: e.target.value,
+                      });
+                    }}
+                    placeholder="https://images.unsplash.com/..."
+                    className="w-full bg-transparent border-b border-[#E5E0D8] focus:border-[#1A1A1A] py-1.5 font-body-md text-xs focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                <div>
+                  <label className="font-caption uppercase tracking-[0.14em] text-[#666666] block mb-1">
+                    Department
+                  </label>
+                  <select
+                    value={editCategoryForm.parentDepartment}
+                    onChange={(e) =>
+                      setEditCategoryForm({
+                        ...editCategoryForm,
+                        parentDepartment: e.target.value,
+                      })
+                    }
+                    className="w-full bg-transparent border-b border-[#E5E0D8] focus:border-[#1A1A1A] py-2 font-body-md focus:outline-none"
+                  >
+                    {DEPARTMENTS.map((dept) => (
+                      <option key={dept} value={dept}>
+                        {dept}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="font-caption uppercase tracking-[0.14em] text-[#666666] block mb-1">
+                    Sub-Category Name
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={editCategoryForm.name}
+                    onChange={(e) =>
+                      setEditCategoryForm({
+                        ...editCategoryForm,
+                        name: e.target.value,
+                      })
+                    }
+                    className="w-full bg-transparent border-b border-[#E5E0D8] focus:border-[#1A1A1A] py-2 font-body-md focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                <div>
+                  <label className="font-caption uppercase tracking-[0.14em] text-[#666666] block mb-1">
+                    Home Display Group
+                  </label>
+                  <select
+                    value={editCategoryForm.group}
+                    onChange={(e) =>
+                      setEditCategoryForm({
+                        ...editCategoryForm,
+                        group: e.target.value,
+                      })
+                    }
+                    className="w-full bg-transparent border-b border-[#E5E0D8] focus:border-[#1A1A1A] py-2 font-body-md focus:outline-none"
+                  >
+                    {CATEGORY_GROUPS.map((grp) => (
+                      <option key={grp} value={grp}>
+                        {grp}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="font-caption uppercase tracking-[0.14em] text-[#666666] block mb-1">
+                    Display Order
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={editCategoryForm.displayOrder}
+                    onChange={(e) =>
+                      setEditCategoryForm({
+                        ...editCategoryForm,
+                        displayOrder: e.target.value,
+                      })
+                    }
+                    className="w-full bg-transparent border-b border-[#E5E0D8] focus:border-[#1A1A1A] py-2 font-body-md focus:outline-none tabular-nums"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="font-caption uppercase tracking-[0.14em] text-[#666666] block mb-1">
+                  Description (Optional)
+                </label>
+                <input
+                  type="text"
+                  value={editCategoryForm.description}
+                  onChange={(e) =>
+                    setEditCategoryForm({
+                      ...editCategoryForm,
+                      description: e.target.value,
+                    })
+                  }
+                  placeholder="Brief editorial summary"
+                  className="w-full bg-transparent border-b border-[#E5E0D8] focus:border-[#1A1A1A] py-2 font-body-md focus:outline-none"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={savingCategoryEdit}
+                className="w-full bg-[#1A1A1A] text-white font-label-lg uppercase tracking-[0.16em] py-4 hover:bg-[#333333] transition-colors disabled:bg-[#747878]"
+              >
+                {savingCategoryEdit ? 'Saving Category...' : 'Save Category'}
               </button>
             </form>
           </div>

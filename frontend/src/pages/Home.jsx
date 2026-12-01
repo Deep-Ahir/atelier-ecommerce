@@ -1,16 +1,18 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
-  ArrowUpRight,
   Check,
   ChevronLeft,
   ChevronRight,
+  RefreshCw,
+  ShieldCheck,
+  Truck,
 } from 'lucide-react';
 import api from '../utils/api';
-import ProductCard from '../components/ProductCard';
+import CatalogCard from '../components/CatalogCard';
 import RecentlyViewed from '../components/RecentlyViewed';
-import { handleImageError } from '../utils/format';
+import { handleImageError, PLACEHOLDER_IMAGE_URL } from '../utils/format';
 
 const DEFAULT_HERO_SLIDES = [
   {
@@ -60,16 +62,60 @@ const DEFAULT_HERO_SLIDES = [
   },
 ];
 
+const NEW_IN_SPOTLIGHTS = [
+  {
+    id: 'spotlight-popular-demand',
+    eyebrow: 'CURATED EDIT',
+    title: 'BACK ON POPULAR DEMAND',
+    subtitle: 'RESTORED SIGNATURE PIECES IN LIMITED QUANTITIES',
+    imageUrl:
+      'https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?auto=format&fit=crop&w=1800&q=85',
+    linkUrl: '/catalog?sort=newest',
+  },
+  {
+    id: 'spotlight-linen-archive',
+    eyebrow: 'SEASONAL DROP',
+    title: 'THE LINEN ARCHIVE',
+    subtitle: 'BREATHABLE BELGIAN FLAX TAILORING FOR WARM TRANSITIONS',
+    imageUrl:
+      'https://images.unsplash.com/photo-1596755094514-f87e34085b2c?auto=format&fit=crop&w=1800&q=85',
+    linkUrl: '/catalog?category=Shirts',
+  },
+  {
+    id: 'spotlight-virgin-wool',
+    eyebrow: 'ITALIAN MILL EDITION',
+    title: 'BIELLA VIRGIN WOOL',
+    subtitle: 'ARCHITECTURAL OVERCOATS & PLEATED TROUSERS',
+    imageUrl:
+      'https://images.unsplash.com/photo-1539533018447-63fcce2678e3?auto=format&fit=crop&w=1800&q=85',
+    linkUrl: '/catalog?category=Outerwear',
+  },
+];
+
+const GROUP_HEADINGS = {
+  Topwear: 'TOPWEAR',
+  'Bottomwear & Outerwear': 'OUTERWEAR & BOTTOMS',
+  Accessories: 'ACCESSORIES',
+};
+
+const GROUP_ORDER = ['Topwear', 'Bottomwear & Outerwear', 'Accessories'];
+
 const Home = () => {
   const navigate = useNavigate();
-  const [products, setProducts] = useState([]);
+  const [allProducts, setAllProducts] = useState([]);
+  const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [dispatchEmail, setDispatchEmail] = useState('');
   const [dispatchSent, setDispatchSent] = useState(false);
   const [heroSlides, setHeroSlides] = useState(DEFAULT_HERO_SLIDES);
   const [activeSlide, setActiveSlide] = useState(0);
   const [isHeroPaused, setIsHeroPaused] = useState(false);
+  const [activeSpotlight, setActiveSpotlight] = useState(0);
+  const [newArrivalPage, setNewArrivalPage] = useState(0);
+  const [categoryDeptFilter, setCategoryDeptFilter] = useState('ALL');
+  const [activePill, setActivePill] = useState('Trending');
   const touchStartXRef = useRef(null);
+  const spotlightTouchStartXRef = useRef(null);
 
   useEffect(() => {
     let mounted = true;
@@ -135,20 +181,131 @@ const Home = () => {
   };
 
   useEffect(() => {
-    const fetchFeatured = async () => {
+    const fetchCatalogData = async () => {
       try {
-        const { data } = await api.get('/products');
-        const list = data.products || [];
-        const featured = list.filter((p) => p.isFeatured);
-        setProducts((featured.length >= 4 ? featured : list).slice(0, 4));
+        const [productsRes, categoriesRes] = await Promise.all([
+          api.get('/products'),
+          api.get('/categories'),
+        ]);
+        const productList = productsRes.data?.products || [];
+        const categoryList = categoriesRes.data?.categories || [];
+        setAllProducts(productList);
+        setCategories(categoryList);
       } catch (err) {
-        console.error('Failed to load curated products:', err);
+        console.error('Failed to load storefront catalog data:', err);
       } finally {
         setLoading(false);
       }
     };
-    fetchFeatured();
+    fetchCatalogData();
   }, []);
+
+  // Auto-advance NEW IN spotlight every 6 seconds
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setActiveSpotlight((prev) => (prev + 1) % NEW_IN_SPOTLIGHTS.length);
+    }, 6000);
+    return () => clearInterval(timer);
+  }, []);
+
+  // Derived Section C: New Arrivals sorted newest-first, paginated in groups of 4
+  const newArrivalsList = useMemo(() => {
+    return [...allProducts]
+      .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0))
+      .slice(0, 12);
+  }, [allProducts]);
+
+  const newArrivalPages = Math.max(1, Math.ceil(newArrivalsList.length / 4));
+  const visibleNewArrivals = useMemo(() => {
+    const safePage = Math.min(newArrivalPage, newArrivalPages - 1);
+    return newArrivalsList.slice(safePage * 4, safePage * 4 + 4);
+  }, [newArrivalsList, newArrivalPage, newArrivalPages]);
+
+  // Derived Section D: Grouped Category Tiles (TOPWEAR, OUTERWEAR & BOTTOMS, ACCESSORIES)
+  const groupedCategorySections = useMemo(() => {
+    const filtered =
+      categoryDeptFilter === 'ALL'
+        ? categories
+        : categories.filter((c) => c.parentDepartment === categoryDeptFilter);
+
+    const bucketMap = new Map();
+    const seenKeys = new Set();
+
+    [...filtered]
+      .sort((a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0))
+      .forEach((cat) => {
+        const groupName = cat.group || 'Topwear';
+        const dedupeKey =
+          categoryDeptFilter === 'ALL'
+            ? `${groupName}::${String(cat.name || '').toLowerCase()}`
+            : `${groupName}::${cat.parentDepartment}::${String(cat.name || '').toLowerCase()}`;
+        if (seenKeys.has(dedupeKey)) return;
+        seenKeys.add(dedupeKey);
+
+        const sharedAcrossDepts =
+          categories.filter(
+            (other) =>
+              String(other.name || '').toLowerCase() ===
+              String(cat.name || '').toLowerCase()
+          ).length > 1;
+
+        const targetUrl =
+          categoryDeptFilter === 'ALL' && sharedAcrossDepts
+            ? `/catalog?category=${encodeURIComponent(cat.name)}`
+            : `/catalog?gender=${encodeURIComponent(
+                cat.parentDepartment
+              )}&category=${encodeURIComponent(cat.name)}`;
+
+        if (!bucketMap.has(groupName)) bucketMap.set(groupName, []);
+        bucketMap.get(groupName).push({ ...cat, targetUrl });
+      });
+
+    const orderedGroups = [...GROUP_ORDER];
+    for (const grp of bucketMap.keys()) {
+      if (!orderedGroups.includes(grp)) orderedGroups.push(grp);
+    }
+
+    return orderedGroups
+      .filter((grp) => (bucketMap.get(grp) || []).length > 0)
+      .map((grp) => ({
+        groupKey: grp,
+        heading: GROUP_HEADINGS[grp] || grp.toUpperCase(),
+        items: bucketMap.get(grp),
+        allUrl:
+          categoryDeptFilter === 'ALL'
+            ? `/catalog?category=${encodeURIComponent(bucketMap.get(grp)[0]?.name || '')}`
+            : `/catalog?gender=${encodeURIComponent(categoryDeptFilter)}`,
+      }));
+  }, [categories, categoryDeptFilter]);
+
+  // Derived Section E: Interactive Pills & Product Grid
+  const filterPills = useMemo(() => {
+    const names = [];
+    const seen = new Set();
+    [...categories]
+      .sort((a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0))
+      .forEach((c) => {
+        const label = String(c.name || '').trim();
+        if (label && !seen.has(label.toLowerCase())) {
+          seen.add(label.toLowerCase());
+          names.push(label);
+        }
+      });
+    return ['Trending', ...names];
+  }, [categories]);
+
+  const pillProducts = useMemo(() => {
+    if (activePill === 'Trending') {
+      const featured = allProducts.filter((p) => p.isFeatured);
+      return (featured.length >= 4 ? featured : allProducts).slice(0, 8);
+    }
+    return allProducts
+      .filter(
+        (p) =>
+          String(p.category || '').toLowerCase() === activePill.toLowerCase()
+      )
+      .slice(0, 8);
+  }, [allProducts, activePill]);
 
   const handleDispatchSubmit = (e) => {
     e.preventDefault();
@@ -300,175 +457,197 @@ const Home = () => {
         </div>
       </section>
 
-      {/* 2. Editorial Statement / Brand Narrative Ticker */}
-      <section className="w-full px-5 lg:px-12 py-6 border-y border-[#E5E0D8] bg-[#FAF9F6]">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5">
-            <span className="w-1.5 h-1.5 bg-[#1A1A1A]" />
-            <span className="font-caption uppercase tracking-[0.2em] text-[#666666]">
-              Editorial Directive
+      {/* Section A: Minimalist Brand Trust Strip */}
+      <section className="w-full px-5 lg:px-12 py-5 border-y border-[#E5E0D8] bg-[#FAF9F6]">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-6">
+          <div className="flex items-center justify-center sm:justify-start gap-3">
+            <RefreshCw className="w-4 h-4 text-[#1A1A1A] shrink-0" strokeWidth={1.35} />
+            <span className="font-caption uppercase tracking-[0.18em] text-[#1A1A1A]">
+              7-DAY EXCHANGE &amp; REFUND
             </span>
           </div>
-          <p className="font-headline-sm text-[#1A1A1A] text-center md:text-left">
-            FORM. TEXTURE. RESTRAINT.{' '}
-            <span className="font-body-md text-[#666666] font-light block sm:inline sm:ml-2">
-              — Contemporary ready-to-wear crafted with architectural intention.
+          <div className="flex items-center justify-center gap-3 sm:border-x sm:border-[#E5E0D8] sm:px-4">
+            <Truck className="w-4 h-4 text-[#1A1A1A] shrink-0" strokeWidth={1.35} />
+            <span className="font-caption uppercase tracking-[0.18em] text-[#1A1A1A]">
+              COMPLIMENTARY EXPRESS DELIVERY
             </span>
-          </p>
-          <div className="hidden lg:flex items-center gap-3 text-[#666666] font-caption tracking-[0.18em] uppercase">
-            <span>Milano</span>
-            <span>•</span>
-            <span>Kyoto</span>
-            <span>•</span>
-            <span>Mumbai</span>
+          </div>
+          <div className="flex items-center justify-center sm:justify-end gap-3">
+            <ShieldCheck className="w-4 h-4 text-[#1A1A1A] shrink-0" strokeWidth={1.35} />
+            <span className="font-caption uppercase tracking-[0.18em] text-[#1A1A1A]">
+              ARCHIVAL QUALITY GUARANTEE
+            </span>
           </div>
         </div>
       </section>
 
-      {/* 3. Asymmetric 60/40 Editorial Category Showcase */}
-      <section className="w-full px-5 lg:px-12 py-16">
-        <div className="flex flex-col lg:flex-row items-stretch gap-8 lg:gap-12">
-          {/* Dominant Column (60%) */}
-          <div className="w-full lg:w-[60%] flex flex-col justify-between group">
-            <Link
-              to="/catalog?category=Outerwear"
-              className="relative w-full aspect-[3/4] overflow-hidden bg-[#EAE6DF] border border-[#E5E0D8] mb-5 block"
-            >
-              <img
-                src="https://images.unsplash.com/photo-1539533018447-63fcce2678e3?auto=format&fit=crop&w=1400&q=85"
-                alt="Tailoring and Outerwear"
-                onError={handleImageError}
-                className="w-full h-full object-cover object-center bg-[#EAE6DF] transition-transform duration-700 ease-out group-hover:scale-[1.03]"
-              />
-              <span className="absolute top-5 left-5 bg-[#FAF9F6]/90 backdrop-blur-sm px-3 py-1 font-caption uppercase tracking-[0.18em] text-[#1A1A1A]">
-                Look 01 — Series A
-              </span>
-            </Link>
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-              <div>
-                <span className="font-caption uppercase tracking-[0.18em] text-[#666666] block mb-1">
-                  Couture Tailoring
-                </span>
-                <h3 className="font-headline-sm text-[#1A1A1A] uppercase tracking-tight">
-                  Tailoring &amp; Outerwear
-                </h3>
-                <p className="font-body-md text-[#666666] mt-1 max-w-md">
-                  Precision tailoring engineered for tactile longevity and fluid
-                  motion across changing climates.
-                </p>
-              </div>
-              <Link
-                to="/catalog?category=Outerwear"
-                className="inline-flex items-center gap-1.5 font-label-lg uppercase tracking-[0.14em] text-[#1A1A1A] border-b border-[#1A1A1A] pb-1 hover:opacity-60 transition-opacity whitespace-nowrap self-start sm:self-auto"
-              >
-                <span>Discover Outerwear</span>
-                <ArrowUpRight className="w-4 h-4" strokeWidth={1.35} />
-              </Link>
-            </div>
-          </div>
+      {/* Section B: NEW IN Editorial Spotlight Carousel */}
+      <section className="w-full px-5 lg:px-12 py-12 sm:py-16">
+        <div className="text-center mb-8">
+          <span className="font-caption uppercase tracking-[0.22em] text-[#666666] block mb-1.5">
+            Seasonal Highlights
+          </span>
+          <h2 className="font-headline-lg text-[#1A1A1A] uppercase tracking-[0.06em]">
+            NEW IN
+          </h2>
+        </div>
 
-          {/* Stacked Refined Column (40%) */}
-          <div className="w-full lg:w-[40%] flex flex-col justify-between gap-12">
-            {/* Top Item */}
-            <div className="group flex flex-col">
-              <Link
-                to="/catalog?department=Women"
-                className="relative w-full aspect-[4/3] overflow-hidden bg-[#EAE6DF] border border-[#E5E0D8] mb-4 block"
+        <div
+          role="button"
+          tabIndex={0}
+          aria-label={NEW_IN_SPOTLIGHTS[activeSpotlight]?.title}
+          onClick={() => navigate(NEW_IN_SPOTLIGHTS[activeSpotlight]?.linkUrl || '/catalog')}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              navigate(NEW_IN_SPOTLIGHTS[activeSpotlight]?.linkUrl || '/catalog');
+            }
+          }}
+          onTouchStart={(e) => {
+            spotlightTouchStartXRef.current = e.touches[0].clientX;
+          }}
+          onTouchEnd={(e) => {
+            if (spotlightTouchStartXRef.current === null) return;
+            const diff = e.changedTouches[0].clientX - spotlightTouchStartXRef.current;
+            spotlightTouchStartXRef.current = null;
+            if (Math.abs(diff) < 40) return;
+            setActiveSpotlight((prev) =>
+              diff < 0
+                ? (prev + 1) % NEW_IN_SPOTLIGHTS.length
+                : (prev - 1 + NEW_IN_SPOTLIGHTS.length) % NEW_IN_SPOTLIGHTS.length
+            );
+          }}
+          className="relative w-full aspect-[16/10] sm:aspect-[21/8] overflow-hidden bg-[#EAE6DF] border border-[#E5E0D8] group cursor-pointer"
+        >
+          {NEW_IN_SPOTLIGHTS.map((item, idx) => {
+            const isActive = idx === activeSpotlight;
+            return (
+              <div
+                key={item.id}
+                aria-hidden={!isActive}
+                className={`absolute inset-0 transition-opacity duration-700 ease-in-out ${
+                  isActive ? 'opacity-100 z-10' : 'opacity-0 z-0 pointer-events-none'
+                }`}
               >
                 <img
-                  src="https://images.unsplash.com/photo-1574201635302-388dd92a4c3f?auto=format&fit=crop&w=1200&q=85"
-                  alt="The Cashmere Essentials"
+                  src={item.imageUrl}
+                  alt={item.title}
                   onError={handleImageError}
-                  className="w-full h-full object-cover object-center bg-[#EAE6DF] transition-transform duration-700 ease-out group-hover:scale-[1.03]"
+                  className="w-full h-full object-cover object-center bg-[#EAE6DF]"
                 />
-                <span className="absolute bottom-3 right-3 bg-[#FAF9F6]/90 backdrop-blur-sm px-2.5 py-1 font-caption uppercase tracking-[0.16em] text-[#1A1A1A]">
-                  100% Grade-A Cashmere
-                </span>
-              </Link>
-              <div className="flex items-end justify-between gap-4">
-                <div>
-                  <span className="font-caption uppercase tracking-[0.18em] text-[#666666] block mb-1">
-                    Materiality
+                <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/35 to-black/25" />
+                <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-6">
+                  <span className="font-caption uppercase tracking-[0.26em] text-white/85 mb-2">
+                    {item.eyebrow}
                   </span>
-                  <h4 className="font-headline-sm text-[#1A1A1A] uppercase tracking-tight">
-                    Womenswear &amp; Knitwear
-                  </h4>
+                  <h3 className="font-serif text-2xl sm:text-4xl lg:text-5xl text-white uppercase tracking-[0.04em] leading-tight">
+                    {item.title}
+                  </h3>
+                  <p className="font-caption uppercase tracking-[0.18em] text-white/85 mt-3 max-w-xl">
+                    {item.subtitle}
+                  </p>
                 </div>
-                <Link
-                  to="/catalog?department=Women"
-                  className="inline-flex items-center gap-1.5 font-label-lg uppercase tracking-[0.14em] text-[#1A1A1A] border-b border-[#1A1A1A] pb-1 hover:opacity-60 transition-opacity shrink-0"
-                >
-                  <span>Explore Women</span>
-                  <ArrowRight className="w-4 h-4" strokeWidth={1.35} />
-                </Link>
               </div>
-            </div>
+            );
+          })}
 
-            <div className="w-full h-px bg-[#E5E0D8]" />
+          {/* Spotlight Prev / Next Arrows */}
+          <button
+            type="button"
+            aria-label="Previous spotlight"
+            onClick={(e) => {
+              e.stopPropagation();
+              setActiveSpotlight(
+                (prev) =>
+                  (prev - 1 + NEW_IN_SPOTLIGHTS.length) % NEW_IN_SPOTLIGHTS.length
+              );
+            }}
+            className="hidden sm:flex absolute left-4 top-1/2 -translate-y-1/2 z-20 w-9 h-9 items-center justify-center bg-[#FAF9F6]/85 text-[#1A1A1A] hover:bg-[#FAF9F6] opacity-0 group-hover:opacity-100 transition-opacity"
+          >
+            <ChevronLeft className="w-4 h-4" strokeWidth={1.35} />
+          </button>
+          <button
+            type="button"
+            aria-label="Next spotlight"
+            onClick={(e) => {
+              e.stopPropagation();
+              setActiveSpotlight((prev) => (prev + 1) % NEW_IN_SPOTLIGHTS.length);
+            }}
+            className="hidden sm:flex absolute right-4 top-1/2 -translate-y-1/2 z-20 w-9 h-9 items-center justify-center bg-[#FAF9F6]/85 text-[#1A1A1A] hover:bg-[#FAF9F6] opacity-0 group-hover:opacity-100 transition-opacity"
+          >
+            <ChevronRight className="w-4 h-4" strokeWidth={1.35} />
+          </button>
+        </div>
 
-            {/* Bottom Item */}
-            <div className="group flex flex-col">
-              <Link
-                to="/catalog?department=Men"
-                className="relative w-full aspect-[4/3] overflow-hidden bg-[#EAE6DF] border border-[#E5E0D8] mb-4 block"
-              >
-                <img
-                  src="https://images.unsplash.com/photo-1552374196-1ab2a1c593e8?auto=format&fit=crop&w=1200&q=85"
-                  alt="Architectural Menswear"
-                  onError={handleImageError}
-                  className="w-full h-full object-cover object-center bg-[#EAE6DF] transition-transform duration-700 ease-out group-hover:scale-[1.03]"
-                />
-                <span className="absolute top-3 right-3 bg-[#FAF9F6]/90 backdrop-blur-sm px-2.5 py-1 font-caption uppercase tracking-[0.16em] text-[#1A1A1A]">
-                  Architectural Form
-                </span>
-              </Link>
-              <div className="flex items-end justify-between gap-4">
-                <div>
-                  <span className="font-caption uppercase tracking-[0.18em] text-[#666666] block mb-1">
-                    Tailored Silhouette
-                  </span>
-                  <h4 className="font-headline-sm text-[#1A1A1A] uppercase tracking-tight">
-                    Menswear &amp; Foundations
-                  </h4>
-                </div>
-                <Link
-                  to="/catalog?department=Men"
-                  className="inline-flex items-center gap-1.5 font-label-lg uppercase tracking-[0.14em] text-[#1A1A1A] border-b border-[#1A1A1A] pb-1 hover:opacity-60 transition-opacity shrink-0"
-                >
-                  <span>Explore Men</span>
-                  <ArrowRight className="w-4 h-4" strokeWidth={1.35} />
-                </Link>
-              </div>
-            </div>
-          </div>
+        {/* Pagination Dots */}
+        <div className="flex items-center justify-center gap-2.5 mt-5">
+          {NEW_IN_SPOTLIGHTS.map((item, idx) => (
+            <button
+              key={item.id}
+              type="button"
+              aria-label={`View ${item.title}`}
+              onClick={() => setActiveSpotlight(idx)}
+              className={`h-2 rounded-full transition-all duration-300 ${
+                idx === activeSpotlight
+                  ? 'w-7 bg-[#1A1A1A]'
+                  : 'w-2 bg-[#D3CEC5] hover:bg-[#666666]'
+              }`}
+            />
+          ))}
         </div>
       </section>
 
-      {/* 4. Curated Essentials Grid */}
-      <section className="w-full px-5 lg:px-12 py-14 border-t border-[#E5E0D8]">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
+      {/* Section C: NEW ARRIVALS Product Carousel */}
+      <section className="w-full px-5 lg:px-12 py-12 sm:py-14 border-t border-[#E5E0D8]">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
           <div>
-            <span className="font-caption uppercase tracking-[0.18em] text-[#666666] block mb-1">
-              Immediate Wardrobe
+            <span className="font-caption uppercase tracking-[0.2em] text-[#666666] block mb-1">
+              Latest Releases
             </span>
             <h2 className="font-headline-lg text-[#1A1A1A] uppercase tracking-tight">
-              Curated Essentials
+              NEW ARRIVALS
             </h2>
-            <p className="font-body-md text-[#666666] mt-1">
-              Autumn / Winter Permanent Selection
-            </p>
           </div>
-          <Link
-            to="/catalog"
-            className="inline-flex items-center gap-1.5 font-label-lg uppercase tracking-[0.16em] text-[#1A1A1A] border-b border-[#1A1A1A] pb-1 hover:opacity-60 transition-opacity self-start sm:self-auto"
-          >
-            <span>View All</span>
-            <ArrowRight className="w-4 h-4" strokeWidth={1.35} />
-          </Link>
+
+          <div className="flex items-center gap-4">
+            {newArrivalPages > 1 && (
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  aria-label="Previous new arrivals"
+                  onClick={() =>
+                    setNewArrivalPage(
+                      (prev) => (prev - 1 + newArrivalPages) % newArrivalPages
+                    )
+                  }
+                  className="w-8 h-8 border border-[#E5E0D8] bg-[#FFFFFF] text-[#1A1A1A] hover:border-[#1A1A1A] flex items-center justify-center transition-colors"
+                >
+                  <ChevronLeft className="w-4 h-4" strokeWidth={1.35} />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Next new arrivals"
+                  onClick={() =>
+                    setNewArrivalPage((prev) => (prev + 1) % newArrivalPages)
+                  }
+                  className="w-8 h-8 border border-[#E5E0D8] bg-[#FFFFFF] text-[#1A1A1A] hover:border-[#1A1A1A] flex items-center justify-center transition-colors"
+                >
+                  <ChevronRight className="w-4 h-4" strokeWidth={1.35} />
+                </button>
+              </div>
+            )}
+            <Link
+              to="/catalog?sort=newest"
+              className="inline-flex items-center gap-1.5 font-label-lg uppercase tracking-[0.16em] text-[#1A1A1A] border-b border-[#1A1A1A] pb-1 hover:opacity-60 transition-opacity"
+            >
+              <span>Shop All</span>
+              <ArrowRight className="w-4 h-4" strokeWidth={1.35} />
+            </Link>
+          </div>
         </div>
 
         {loading ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5 lg:gap-6">
             {[1, 2, 3, 4].map((n) => (
               <div key={n} className="animate-pulse">
                 <div className="aspect-[3/4] bg-[#EFEEEB] border border-[#E5E0D8]" />
@@ -478,11 +657,229 @@ const Home = () => {
             ))}
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            {products.map((product) => (
-              <ProductCard key={product._id} product={product} />
+          <>
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5 lg:gap-6">
+              {visibleNewArrivals.map((product) => (
+                <CatalogCard key={product._id} product={product} />
+              ))}
+            </div>
+
+            {newArrivalPages > 1 && (
+              <div className="flex items-center justify-center gap-2 mt-7">
+                {Array.from({ length: newArrivalPages }).map((_, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    aria-label={`New arrivals page ${idx + 1}`}
+                    onClick={() => setNewArrivalPage(idx)}
+                    className={`h-1.5 rounded-full transition-all duration-300 ${
+                      idx === newArrivalPage
+                        ? 'w-6 bg-[#1A1A1A]'
+                        : 'w-2 bg-[#D3CEC5] hover:bg-[#666666]'
+                    }`}
+                  />
+                ))}
+              </div>
+            )}
+          </>
+        )}
+      </section>
+
+      {/* Section D: Visual Category Tile Grids (TOPWEAR, OUTERWEAR & BOTTOMS, ACCESSORIES) */}
+      {groupedCategorySections.length > 0 && (
+        <section className="w-full px-5 lg:px-12 py-12 sm:py-14 border-t border-[#E5E0D8] space-y-12">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+            <div>
+              <span className="font-caption uppercase tracking-[0.2em] text-[#666666] block mb-1">
+                Wardrobe Architecture
+              </span>
+              <h2 className="font-headline-lg text-[#1A1A1A] uppercase tracking-tight">
+                SHOP BY CATEGORY
+              </h2>
+            </div>
+
+            {/* Clean Department Filter */}
+            <div className="flex items-center gap-2">
+              {['ALL', 'WOMEN', 'MEN'].map((dept) => {
+                const label =
+                  dept === 'ALL'
+                    ? 'ALL'
+                    : dept === 'WOMEN'
+                    ? 'Women'
+                    : 'Men';
+                const isSelected = categoryDeptFilter === label;
+                return (
+                  <button
+                    key={dept}
+                    type="button"
+                    onClick={() => setCategoryDeptFilter(label)}
+                    className={`px-4 py-1.5 font-caption uppercase tracking-[0.16em] border transition-colors ${
+                      isSelected
+                        ? 'border-[#1A1A1A] bg-[#1A1A1A] text-[#FAF9F6]'
+                        : 'border-[#E5E0D8] bg-[#FFFFFF] text-[#1A1A1A] hover:border-[#1A1A1A]'
+                    }`}
+                  >
+                    {dept}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {groupedCategorySections.map((group) => (
+            <div key={group.groupKey}>
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="font-headline-sm text-[#1A1A1A] uppercase tracking-[0.12em]">
+                  {group.heading}
+                </h3>
+                <Link
+                  to={group.allUrl}
+                  className="font-caption uppercase tracking-[0.16em] text-[#666666] hover:text-[#1A1A1A] transition-colors"
+                >
+                  Explore All →
+                </Link>
+              </div>
+
+              <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-2 sm:gap-3 lg:gap-4">
+                <Link
+                  to={
+                    categoryDeptFilter === 'ALL'
+                      ? '/catalog'
+                      : `/catalog?gender=${encodeURIComponent(categoryDeptFilter)}`
+                  }
+                  className="relative aspect-[4/5] overflow-hidden bg-[#1A1A1A] border border-[#E5E0D8] group flex items-center justify-center p-3 text-center"
+                >
+                  {group.items[0]?.imageUrl && (
+                    <img
+                      src={group.items[0].imageUrl}
+                      alt={`All ${group.heading}`}
+                      onError={handleImageError}
+                      className="absolute inset-0 w-full h-full object-cover opacity-55 transition-transform duration-700 ease-out group-hover:scale-105"
+                    />
+                  )}
+                  <div className="absolute inset-0 bg-black/45 group-hover:bg-black/35 transition-colors" />
+                  <span className="relative z-10 font-caption sm:font-label-lg uppercase tracking-[0.16em] text-white font-semibold leading-snug">
+                    ALL {group.heading}
+                  </span>
+                </Link>
+
+                {group.items.map((cat) => (
+                  <Link
+                    key={cat._id || `${cat.parentDepartment}-${cat.name}`}
+                    to={cat.targetUrl}
+                    className="relative aspect-[4/5] overflow-hidden bg-[#EAE6DF] border border-[#E5E0D8] group block"
+                  >
+                    <img
+                      src={cat.imageUrl || PLACEHOLDER_IMAGE_URL}
+                      alt={cat.name}
+                      onError={handleImageError}
+                      className="w-full h-full object-cover object-center bg-[#EAE6DF] transition-transform duration-700 ease-out group-hover:scale-105"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/25 to-black/15 group-hover:from-black/80 transition-colors" />
+                    <div className="absolute inset-x-2 bottom-3 sm:bottom-4 flex flex-col items-center text-center">
+                      <span className="font-caption sm:font-label-lg uppercase tracking-[0.16em] text-white font-semibold leading-tight">
+                        {cat.name}
+                      </span>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            </div>
+          ))}
+        </section>
+      )}
+
+      {/* Section E: Interactive TRENDING & Category Pill Product Grid */}
+      <section className="w-full px-5 lg:px-12 py-12 sm:py-16 border-t border-[#E5E0D8]">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
+          <div>
+            <span className="font-caption uppercase tracking-[0.2em] text-[#666666] block mb-1">
+              Permanent &amp; Seasonal Selection
+            </span>
+            <h2 className="font-headline-lg text-[#1A1A1A] uppercase tracking-tight">
+              TRENDING NOW
+            </h2>
+          </div>
+
+          <Link
+            to={
+              activePill === 'Trending'
+                ? '/catalog'
+                : `/catalog?category=${encodeURIComponent(activePill)}`
+            }
+            className="inline-flex items-center gap-1.5 font-label-lg uppercase tracking-[0.16em] text-[#1A1A1A] border-b border-[#1A1A1A] pb-1 hover:opacity-60 transition-opacity self-start sm:self-auto"
+          >
+            <span>VIEW ALL</span>
+            <ArrowRight className="w-4 h-4" strokeWidth={1.35} />
+          </Link>
+        </div>
+
+        {/* Horizontally Scrollable Rounded Pills */}
+        <div className="flex items-center gap-2.5 overflow-x-auto pb-4 mb-6">
+          {filterPills.map((pill) => {
+            const isActive = activePill === pill;
+            return (
+              <button
+                key={pill}
+                type="button"
+                onClick={() => setActivePill(pill)}
+                className={`shrink-0 rounded-full px-5 py-2 font-caption uppercase tracking-[0.16em] border transition-colors ${
+                  isActive
+                    ? 'border-[#1A1A1A] bg-[#1A1A1A] text-[#FAF9F6]'
+                    : 'border-[#E5E0D8] bg-[#FFFFFF] text-[#1A1A1A] hover:border-[#1A1A1A]'
+                }`}
+              >
+                {pill}
+              </button>
+            );
+          })}
+        </div>
+
+        {loading ? (
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5 lg:gap-6">
+            {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
+              <div key={n} className="animate-pulse">
+                <div className="aspect-[3/4] bg-[#EFEEEB] border border-[#E5E0D8]" />
+                <div className="h-4 bg-[#E9E8E5] mt-3 w-3/4" />
+                <div className="h-3 bg-[#EFEEEB] mt-2 w-1/2" />
+              </div>
             ))}
           </div>
+        ) : pillProducts.length === 0 ? (
+          <div className="border border-[#E5E0D8] bg-[#FFFFFF] py-14 px-6 text-center">
+            <p className="font-body-md text-[#666666] mb-4">
+              No silhouettes currently stocked under {activePill}.
+            </p>
+            <button
+              type="button"
+              onClick={() => setActivePill('Trending')}
+              className="px-6 py-2.5 bg-[#1A1A1A] text-[#FAF9F6] font-caption uppercase tracking-[0.16em]"
+            >
+              Show Trending Pieces
+            </button>
+          </div>
+        ) : (
+          <>
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5 lg:gap-6">
+              {pillProducts.map((product) => (
+                <CatalogCard key={product._id} product={product} />
+              ))}
+            </div>
+
+            <div className="mt-10 text-center">
+              <Link
+                to={
+                  activePill === 'Trending'
+                    ? '/catalog'
+                    : `/catalog?category=${encodeURIComponent(activePill)}`
+                }
+                className="inline-flex items-center gap-2 border border-[#1A1A1A] bg-transparent text-[#1A1A1A] hover:bg-[#1A1A1A] hover:text-[#FAF9F6] px-8 py-3.5 font-label-lg uppercase tracking-[0.18em] transition-colors"
+              >
+                <span>VIEW ALL {activePill === 'Trending' ? 'COLLECTION' : activePill.toUpperCase()}</span>
+                <ArrowRight className="w-4 h-4" strokeWidth={1.35} />
+              </Link>
+            </div>
+          </>
         )}
       </section>
 
