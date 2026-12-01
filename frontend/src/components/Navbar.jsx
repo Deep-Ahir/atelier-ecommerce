@@ -1,6 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Heart, Search, User, ShoppingBag, Menu, X, Shield } from 'lucide-react';
+import {
+  ArrowLeft,
+  Heart,
+  Search,
+  User,
+  ShoppingBag,
+  Menu,
+  X,
+  Shield,
+} from 'lucide-react';
 import api from '../utils/api';
 import { formatINR, handleImageError } from '../utils/format';
 import { useAuth } from '../context/AuthContext';
@@ -9,8 +18,8 @@ import { useCart } from '../context/CartContext';
 
 const DEPARTMENT_LINKS = [
   { label: 'New Arrivals', to: '/catalog', department: null },
-  { label: 'Women', to: '/catalog?department=Women', department: 'Women' },
-  { label: 'Men', to: '/catalog?department=Men', department: 'Men' },
+  { label: 'Women', to: '/catalog?gender=Women', department: 'Women' },
+  { label: 'Men', to: '/catalog?gender=Men', department: 'Men' },
 ];
 
 const Navbar = () => {
@@ -29,6 +38,24 @@ const Navbar = () => {
   });
   const navigate = useNavigate();
   const location = useLocation();
+  const isCatalogPage = location.pathname === '/catalog';
+
+  const catalogParams = new URLSearchParams(location.search);
+  const catalogGender =
+    catalogParams.get('gender') || catalogParams.get('department') || '';
+  const catalogCategory = catalogParams.get('category') || '';
+  const mobileCatalogTitle = catalogCategory
+    ? catalogCategory.split(',')[0]
+    : catalogGender
+    ? `${catalogGender}`
+    : 'All Archive';
+
+  useEffect(() => {
+    const handleOpenMenu = () => setMobileMenuOpen(true);
+    window.addEventListener('atelier:open-mobile-menu', handleOpenMenu);
+    return () =>
+      window.removeEventListener('atelier:open-mobile-menu', handleOpenMenu);
+  }, []);
 
   useEffect(() => {
     let mounted = true;
@@ -83,8 +110,68 @@ const Navbar = () => {
   };
 
   return (
-    <header className="fixed top-0 left-0 w-full z-40 bg-[#FAF9F6]/90 backdrop-blur-md border-b border-[#E5E0D8]">
-      <div className="h-20 w-full px-5 lg:px-12 flex items-center justify-between">
+    <header className="fixed top-0 left-0 w-full z-40 bg-[#FAF9F6]/95 backdrop-blur-md border-b border-[#E5E0D8]">
+      {/* Mobile Catalog Top Bar (< lg on /catalog) */}
+      {isCatalogPage && (
+        <div className="lg:hidden h-20 w-full px-4 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => navigate(-1)}
+              aria-label="Go Back"
+              className="text-[#1A1A1A] p-1 hover:opacity-60 transition-opacity shrink-0"
+            >
+              <ArrowLeft className="w-5 h-5" strokeWidth={1.35} />
+            </button>
+            <div className="min-w-0">
+              <span className="font-serif text-[18px] text-[#1A1A1A] tracking-tight truncate block">
+                {mobileCatalogTitle}
+              </span>
+              {catalogGender && catalogCategory && (
+                <span className="font-caption uppercase tracking-[0.14em] text-[#666666] text-[10px] block">
+                  {catalogGender}
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3 shrink-0">
+            <button
+              type="button"
+              aria-label="Search Catalog"
+              onClick={() => setSearchOpen((prev) => !prev)}
+              className="text-[#1A1A1A] hover:opacity-60 transition-opacity p-1"
+            >
+              <Search className="w-[18px] h-[18px]" strokeWidth={1.35} />
+            </button>
+            <Link
+              to="/wishlist"
+              aria-label="Saved Wishlist"
+              className="text-[#1A1A1A] hover:opacity-60 transition-opacity p-1 flex items-center gap-1"
+            >
+              <Heart className="w-[18px] h-[18px]" strokeWidth={1.35} />
+              {wishlistCount > 0 && (
+                <span className="font-label-sm tabular-nums">({wishlistCount})</span>
+              )}
+            </Link>
+            <button
+              type="button"
+              aria-label="Shopping Bag"
+              onClick={openCart}
+              className="text-[#1A1A1A] hover:opacity-60 transition-opacity flex items-center gap-1 p-1"
+            >
+              <ShoppingBag className="w-[18px] h-[18px]" strokeWidth={1.35} />
+              <span className="font-label-sm tabular-nums">({cartCount})</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div
+        className={`${
+          isCatalogPage ? 'hidden lg:flex' : 'flex'
+        } h-20 w-full px-5 lg:px-12 items-center justify-between`}
+      >
         {/* Left: Brand Logo + Desktop Nav */}
         <div className="flex items-center gap-8 lg:gap-10">
           <Link
@@ -121,7 +208,7 @@ const Navbar = () => {
           <nav className="hidden lg:flex items-center gap-7">
             {DEPARTMENT_LINKS.map((item) => {
               const params = new URLSearchParams(location.search);
-              const activeDept = params.get('department');
+              const activeDept = params.get('gender') || params.get('department');
               const isActive =
                 item.department === null
                   ? location.pathname === '/catalog' && !activeDept
@@ -156,7 +243,7 @@ const Navbar = () => {
                       <div className="absolute left-0 top-full pt-2 z-50">
                         <div className="w-56 bg-[#FAF9F6] border border-[#E5E0D8] py-3 px-4 space-y-2">
                           <Link
-                            to={`/catalog?department=${item.department}`}
+                            to={`/catalog?gender=${item.department}`}
                             onClick={() => setOpenDeptMenu(null)}
                             className="block font-caption uppercase tracking-[0.16em] text-[#1A1A1A] pb-2 border-b border-[#E5E0D8] hover:opacity-60"
                           >
@@ -165,7 +252,7 @@ const Navbar = () => {
                           {subCats.map((cat) => (
                             <Link
                               key={cat._id}
-                              to={`/catalog?department=${item.department}&category=${encodeURIComponent(
+                              to={`/catalog?gender=${item.department}&category=${encodeURIComponent(
                                 cat.name
                               )}`}
                               onClick={() => setOpenDeptMenu(null)}
@@ -342,7 +429,20 @@ const Navbar = () => {
 
       {/* Mobile Navigation Drawer */}
       {mobileMenuOpen && (
-        <div className="lg:hidden border-t border-[#E5E0D8] bg-[#FAF9F6] px-5 py-6 space-y-4">
+        <div className="lg:hidden border-t border-[#E5E0D8] bg-[#FAF9F6] px-5 py-6 space-y-4 max-h-[calc(100vh-5rem)] overflow-y-auto">
+          <div className="flex items-center justify-between pb-2 border-b border-[#E5E0D8]">
+            <span className="font-caption uppercase tracking-[0.18em] text-[#666666]">
+              Archive Directory
+            </span>
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(false)}
+              aria-label="Close Menu"
+              className="text-[#1A1A1A] p-1"
+            >
+              <X className="w-4 h-4" strokeWidth={1.35} />
+            </button>
+          </div>
           <Link
             to="/catalog"
             onClick={() => setMobileMenuOpen(false)}
@@ -353,7 +453,7 @@ const Navbar = () => {
           {['Women', 'Men'].map((dept) => (
             <div key={dept} className="pb-2 border-b border-[#E5E0D8]">
               <Link
-                to={`/catalog?department=${dept}`}
+                to={`/catalog?gender=${dept}`}
                 onClick={() => setMobileMenuOpen(false)}
                 className="block font-label-lg uppercase tracking-[0.16em] text-[#1A1A1A] py-1.5"
               >
@@ -364,7 +464,7 @@ const Navbar = () => {
                   {groupedCategories[dept].map((cat) => (
                     <Link
                       key={cat._id}
-                      to={`/catalog?department=${dept}&category=${encodeURIComponent(
+                      to={`/catalog?gender=${dept}&category=${encodeURIComponent(
                         cat.name
                       )}`}
                       onClick={() => setMobileMenuOpen(false)}
