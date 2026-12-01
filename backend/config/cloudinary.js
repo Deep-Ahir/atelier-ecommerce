@@ -81,7 +81,6 @@ const deleteFromCloudinary = async (publicId) => {
 module.exports = {
   cloudinary,
   upload,
-  isCloudinaryConfigured,
   uploadBufferToCloudinary,
   deleteFromCloudinary,
 };

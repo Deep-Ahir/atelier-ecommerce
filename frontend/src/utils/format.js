@@ -34,19 +34,6 @@ export const resolveColorHex = (colorName, colorHex) => {
   return '#1A1A1A';
 };
 
-export const getUniqueColors = (variants = []) => {
-  const map = new Map();
-  variants.forEach((v) => {
-    if (!map.has(v.color)) {
-      map.set(v.color, {
-        color: v.color,
-        colorHex: resolveColorHex(v.color, v.colorHex),
-      });
-    }
-  });
-  return Array.from(map.values());
-};
-
 export const getProductColorOptions = (product) => {
   if (!product) return [];
   const map = new Map();

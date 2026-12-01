@@ -100,6 +100,19 @@ const GROUP_HEADINGS = {
 
 const GROUP_ORDER = ['Topwear', 'Bottomwear & Outerwear', 'Accessories'];
 
+const HERO_CACHE_KEY = 'atelier_hero_slides';
+
+const readCachedHeroSlides = () => {
+  try {
+    const raw = localStorage.getItem(HERO_CACHE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) && parsed.length > 0 ? parsed : [];
+  } catch {
+    return [];
+  }
+};
+
 const Home = () => {
   const navigate = useNavigate();
   const [allProducts, setAllProducts] = useState([]);
@@ -107,7 +120,11 @@ const Home = () => {
   const [loading, setLoading] = useState(true);
   const [dispatchEmail, setDispatchEmail] = useState('');
   const [dispatchSent, setDispatchSent] = useState(false);
-  const [heroSlides, setHeroSlides] = useState(DEFAULT_HERO_SLIDES);
+  const [heroSlides, setHeroSlides] = useState(() => readCachedHeroSlides());
+  const [isHeroLoading, setIsHeroLoading] = useState(
+    () => readCachedHeroSlides().length === 0
+  );
+  const [loadedHeroImages, setLoadedHeroImages] = useState({});
   const [activeSlide, setActiveSlide] = useState(0);
   const [isHeroPaused, setIsHeroPaused] = useState(false);
   const [activeSpotlight, setActiveSpotlight] = useState(0);
@@ -127,9 +144,27 @@ const Home = () => {
         if (list.length > 0) {
           setHeroSlides(list);
           setActiveSlide(0);
+          try {
+            localStorage.setItem(HERO_CACHE_KEY, JSON.stringify(list));
+          } catch {
+            // Ignore storage quota errors
+          }
+        } else {
+          setHeroSlides((prev) =>
+            prev.length > 0 ? prev : DEFAULT_HERO_SLIDES
+          );
         }
       } catch (err) {
         console.error('Failed to load hero slides:', err);
+        if (mounted) {
+          setHeroSlides((prev) =>
+            prev.length > 0 ? prev : DEFAULT_HERO_SLIDES
+          );
+        }
+      } finally {
+        if (mounted) {
+          setIsHeroLoading(false);
+        }
       }
     };
     fetchHeroSlides();
@@ -354,6 +389,12 @@ const Home = () => {
     <div className="flex flex-col w-full bg-[#FAF9F6]">
       {/* 1. Hero Section — Full-Bleed Wide Landscape Editorial Banner Slider */}
       <section className="relative w-full px-5 lg:px-12 pt-4 pb-14">
+        {isHeroLoading && heroSlides.length === 0 ? (
+          <div
+            aria-label="Loading editorial highlights"
+            className="w-full aspect-[16/9] md:aspect-[21/9] max-h-[76vh] bg-[#EAE5DD] border border-[#E5E0D8] animate-pulse"
+          />
+        ) : (
         <div
           role="button"
           tabIndex={0}
@@ -369,11 +410,13 @@ const Home = () => {
           onMouseLeave={() => setIsHeroPaused(false)}
           onTouchStart={handleTouchStart}
           onTouchEnd={handleTouchEnd}
-          className="w-full aspect-[16/9] md:aspect-[21/9] max-h-[76vh] relative overflow-hidden bg-[#EAE6DF] border border-[#E5E0D8] group cursor-pointer"
+          className="w-full aspect-[16/9] md:aspect-[21/9] max-h-[76vh] relative overflow-hidden bg-[#EAE5DD] border border-[#E5E0D8] group cursor-pointer"
         >
           {heroSlides.map((slide, idx) => {
             const isActive = idx === activeSlide;
             const slideKey = slide._id || slide.imageUrl || String(idx);
+            const imgKey = slide.imageUrl || slideKey;
+            const isImgLoaded = Boolean(loadedHeroImages[imgKey]);
             return (
               <div
                 key={slideKey}
@@ -385,9 +428,19 @@ const Home = () => {
                 <img
                   src={slide.imageUrl}
                   alt={slide.title || 'Atelier Editorial'}
-                  onError={handleImageError}
-                  className={`w-full h-full object-cover object-center bg-[#EAE6DF] transition-transform duration-[5000ms] ease-out ${
-                    isActive ? 'scale-100' : 'scale-105'
+                  onLoad={() =>
+                    setLoadedHeroImages((prev) =>
+                      prev[imgKey] ? prev : { ...prev, [imgKey]: true }
+                    )
+                  }
+                  onError={(e) => {
+                    handleImageError(e);
+                    setLoadedHeroImages((prev) =>
+                      prev[imgKey] ? prev : { ...prev, [imgKey]: true }
+                    );
+                  }}
+                  className={`w-full h-full object-cover object-center bg-[#EAE5DD] transition-opacity duration-500 ${
+                    isImgLoaded ? 'opacity-100' : 'opacity-0'
                   }`}
                 />
                 <div className="absolute inset-0 bg-gradient-to-r from-black/60 via-black/25 to-transparent" />
@@ -455,6 +508,7 @@ const Home = () => {
             {String(heroSlides.length).padStart(2, '0')}
           </span>
         </div>
+        )}
       </section>
 
       {/* Section A: Minimalist Brand Trust Strip */}

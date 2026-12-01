@@ -1,12 +1,12 @@
 export const PINCODE_STORAGE_KEY = 'atelier_delivery_pincode';
-export const DEFAULT_DELIVERY_WINDOW = '10:00 AM – 8:00 PM';
+const DEFAULT_DELIVERY_WINDOW = '10:00 AM – 8:00 PM';
 
 const FAST_ZONE_PREFIXES = ['36', '38', '39', '40', '11', '56'];
 
 export const isValidIndianPincode = (pincode) =>
   /^\d{6}$/.test(String(pincode || '').trim());
 
-export const isFastDeliveryPincode = (pincode) => {
+const isFastDeliveryPincode = (pincode) => {
   const clean = String(pincode || '').trim();
   return isValidIndianPincode(clean) && FAST_ZONE_PREFIXES.some((p) => clean.startsWith(p));
 };

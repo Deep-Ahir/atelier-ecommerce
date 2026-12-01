@@ -550,5 +550,4 @@ module.exports = {
   sendEmail,
   sendOrderEmail,
   sendAdminNewOrderEmail,
-  buildOrderEmailHtml,
 };

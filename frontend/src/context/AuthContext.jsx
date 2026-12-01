@@ -124,7 +124,6 @@ export const AuthProvider = ({ children }) => {
         login,
         register,
         logout,
-        refreshProfile,
         addAddress,
         deleteAddress,
         setDefaultAddress,

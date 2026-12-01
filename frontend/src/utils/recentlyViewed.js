@@ -1,5 +1,5 @@
 export const RECENTLY_VIEWED_KEY = 'atelier_recently_viewed';
-export const MAX_RECENTLY_VIEWED = 6;
+const MAX_RECENTLY_VIEWED = 6;
 
 const resolvePrimaryImage = (product) => {
   if (!product) return '';

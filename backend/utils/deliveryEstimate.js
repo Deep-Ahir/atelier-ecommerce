@@ -53,8 +53,6 @@ const calculateEstimatedDelivery = (pincode, now = new Date()) => {
 };
 
 module.exports = {
-  FAST_ZONE_PREFIXES,
   DEFAULT_DELIVERY_WINDOW,
-  isFastDeliveryPincode,
   calculateEstimatedDelivery,
 };
