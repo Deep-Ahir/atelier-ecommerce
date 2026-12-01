@@ -18,20 +18,24 @@ const escapeHtml = (value) =>
     .replace(/'/g, '&#39;');
 
 const createTransporter = () => {
-  const { EMAIL_USER, EMAIL_PASS } = process.env;
-  if (!EMAIL_USER || !EMAIL_PASS) {
+  const user = process.env.EMAIL_USER?.trim();
+  const pass = process.env.EMAIL_PASS?.trim();
+  if (!user || !pass) {
     return null;
   }
 
   return nodemailer.createTransport({
-    service: 'gmail',
+    host: 'smtp.gmail.com',
+    port: 587,
+    secure: false,
+    family: 4,
     auth: {
-      user: EMAIL_USER,
-      pass: EMAIL_PASS,
+      user,
+      pass,
     },
-    connectionTimeout: 8000,
-    greetingTimeout: 8000,
-    socketTimeout: 10000,
+    connectionTimeout: 10000,
+    greetingTimeout: 10000,
+    socketTimeout: 15000,
   });
 };
 
@@ -193,6 +197,21 @@ const buildOrderEmailHtml = ({ order, customerName, type = 'CONFIRMATION' }) => 
           <!-- Shipping Address -->
           <tr>
             <td style="padding:24px 36px 32px 36px;">
+              ${
+                order.estimatedDeliveryDate && order.orderStatus !== 'Cancelled'
+                  ? `<div style="margin-bottom:20px;padding:14px 16px;background-color:#FAF9F6;border:1px solid #E5E0D8;">
+                <div style="font-size:10px;letter-spacing:0.18em;text-transform:uppercase;color:#666666;margin-bottom:4px;">
+                  Estimated Delivery
+                </div>
+                <div style="font-family:Georgia,'Playfair Display',serif;font-size:16px;color:#1A1A1A;">
+                  ${escapeHtml(order.estimatedDeliveryDate)}
+                </div>
+                <div style="font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:#666666;margin-top:4px;">
+                  Delivery Window: ${escapeHtml(order.deliveryWindow || '10:00 AM – 8:00 PM')}
+                </div>
+              </div>`
+                  : ''
+              }
               <div style="font-size:10px;letter-spacing:0.18em;text-transform:uppercase;color:#666666;margin-bottom:8px;">
                 Delivery Destination
               </div>
@@ -232,8 +251,9 @@ const sendEmail = async ({ to, subject, html, text, attachments }) => {
       return { skipped: true, reason: 'SMTP credentials missing' };
     }
 
+    const senderEmail = process.env.EMAIL_USER?.trim();
     const mailOptions = {
-      from: `"ATELIER" <${process.env.EMAIL_USER}>`,
+      from: `"ATELIER" <${senderEmail}>`,
       to,
       subject,
       text: text || undefined,

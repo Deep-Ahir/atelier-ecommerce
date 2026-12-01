@@ -46,12 +46,14 @@ const resolveColorHex = (colorName, providedHex) => {
   return '#1A1A1A';
 };
 
-const normalizeVariants = async (variants = []) => {
-  if (!Array.isArray(variants)) return [];
+const getPaletteMap = async () => {
   const paletteDocs = await Color.find({}, 'name hex').lean();
-  const paletteMap = new Map(
-    paletteDocs.map((c) => [c.name.toLowerCase(), c.hex])
-  );
+  return new Map(paletteDocs.map((c) => [c.name.toLowerCase(), c.hex]));
+};
+
+const normalizeVariants = async (variants = [], existingPaletteMap = null) => {
+  if (!Array.isArray(variants)) return [];
+  const paletteMap = existingPaletteMap || (await getPaletteMap());
   return variants.map((v) => {
     const cleanColor = String(v.color || '').trim();
     const dbHex = paletteMap.get(cleanColor.toLowerCase());
@@ -62,6 +64,98 @@ const normalizeVariants = async (variants = []) => {
       stock: Number(v.stock) || 0,
     };
   });
+};
+
+const normalizeColorVariants = async (
+  colorVariants = [],
+  files = [],
+  existingPaletteMap = null
+) => {
+  if (!Array.isArray(colorVariants)) return [];
+  const paletteMap = existingPaletteMap || (await getPaletteMap());
+
+  const filesByColorIndex = new Map();
+  for (const file of files || []) {
+    const match = String(file.fieldname || '').match(/^colorImages_(\d+)$/);
+    if (match) {
+      const idx = Number(match[1]);
+      if (!filesByColorIndex.has(idx)) filesByColorIndex.set(idx, []);
+      filesByColorIndex.get(idx).push(file);
+    }
+  }
+
+  const normalized = [];
+  for (let i = 0; i < colorVariants.length; i += 1) {
+    const raw = colorVariants[i] || {};
+    const colorName = String(raw.colorName || raw.color || '').trim();
+    if (!colorName) continue;
+
+    const dbHex = paletteMap.get(colorName.toLowerCase());
+    const colorHex = resolveColorHex(colorName, raw.colorHex || dbHex);
+
+    let imgs = Array.isArray(raw.images)
+      ? raw.images
+          .map((item) => (typeof item === 'string' ? item.trim() : String(item?.url || '').trim()))
+          .filter(Boolean)
+      : [];
+
+    const extraFiles = filesByColorIndex.get(i) || [];
+    if (extraFiles.length > 0) {
+      const uploaded = await Promise.all(
+        extraFiles.map((f) => uploadBufferToCloudinary(f.buffer, 'atelier/products'))
+      );
+      imgs = [...imgs, ...uploaded.map((u) => u.url).filter(Boolean)];
+    }
+
+    // Deduplicate URLs per color while preserving order
+    imgs = Array.from(new Set(imgs));
+
+    normalized.push({
+      colorName,
+      colorHex,
+      images: imgs,
+    });
+  }
+
+  return normalized;
+};
+
+const deriveFallbackGallery = (colorVariants = []) => {
+  const seen = new Set();
+  const list = [];
+  colorVariants.forEach((cv) => {
+    (cv.images || []).forEach((url) => {
+      if (url && !seen.has(url)) {
+        seen.add(url);
+        list.push({ url, public_id: '' });
+      }
+    });
+  });
+  return list;
+};
+
+// @desc    Upload multiple product images to Cloudinary (Admin)
+// @route   POST /api/products/upload
+// @access  Private/Admin
+const uploadProductImages = async (req, res, next) => {
+  try {
+    if (!req.files || req.files.length === 0) {
+      res.status(400);
+      throw new Error('Please attach at least one image file');
+    }
+
+    const uploaded = await Promise.all(
+      req.files.map((file) => uploadBufferToCloudinary(file.buffer, 'atelier/products'))
+    );
+
+    res.status(200).json({
+      success: true,
+      images: uploaded,
+      urls: uploaded.map((img) => img.url),
+    });
+  } catch (error) {
+    next(error);
+  }
 };
 
 // @desc    Get all products with filtering, search, and sorting
@@ -164,6 +258,117 @@ const getProducts = async (req, res, next) => {
   }
 };
 
+// @desc    Get product merchandising recommendations (Frequently Bought Together & You May Also Like)
+// @route   GET /api/products/:id/recommendations
+// @access  Public
+const getProductRecommendations = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    let currentProduct = null;
+
+    if (mongoose.Types.ObjectId.isValid(id)) {
+      currentProduct = await Product.findById(id).lean();
+    }
+    if (!currentProduct) {
+      currentProduct = await Product.findOne({ slug: String(id || '').toLowerCase() }).lean();
+    }
+
+    if (!currentProduct) {
+      res.status(404);
+      throw new Error('Product not found');
+    }
+
+    const candidates = await Product.find({ _id: { $ne: currentProduct._id } })
+      .sort({ isFeatured: -1, createdAt: -1 })
+      .lean();
+
+    const isInStock = (p) =>
+      Array.isArray(p.variants) && p.variants.some((v) => Number(v.stock) > 0);
+
+    const currentDept = String(currentProduct.department || '').trim().toLowerCase();
+    const currentCat = String(currentProduct.category || '').trim().toLowerCase();
+
+    // Score candidates for Frequently Bought Together:
+    // Prefer same department + different category + in stock
+    const fbtScored = candidates
+      .map((p) => {
+        const dept = String(p.department || '').trim().toLowerCase();
+        const cat = String(p.category || '').trim().toLowerCase();
+        const sameDept = Boolean(currentDept && dept === currentDept);
+        const diffCat = Boolean(currentCat && cat !== currentCat);
+        const inStock = isInStock(p);
+
+        let score = 0;
+        if (inStock) score += 100;
+        if (sameDept) score += 40;
+        if (diffCat) score += 30;
+        if (p.isFeatured) score += 5;
+
+        return { product: p, score, cat };
+      })
+      .sort((a, b) => b.score - a.score);
+
+    const frequentlyBoughtTogether = [];
+    const usedFbtIds = new Set();
+    const usedFbtCats = new Set();
+
+    // First pass: pick up to 2 complementary items with distinct categories
+    for (const entry of fbtScored) {
+      if (frequentlyBoughtTogether.length >= 2) break;
+      if (!usedFbtCats.has(entry.cat)) {
+        frequentlyBoughtTogether.push(entry.product);
+        usedFbtIds.add(String(entry.product._id));
+        usedFbtCats.add(entry.cat);
+      }
+    }
+
+    // Second pass fallback if DB only has items from the same category
+    if (frequentlyBoughtTogether.length < 2) {
+      for (const entry of fbtScored) {
+        if (frequentlyBoughtTogether.length >= 2) break;
+        const pid = String(entry.product._id);
+        if (!usedFbtIds.has(pid)) {
+          frequentlyBoughtTogether.push(entry.product);
+          usedFbtIds.add(pid);
+        }
+      }
+    }
+
+    // Score candidates for You May Also Like:
+    // Prioritize matching category + department, then featured/newest fallback
+    const ymalScored = candidates
+      .map((p) => {
+        const dept = String(p.department || '').trim().toLowerCase();
+        const cat = String(p.category || '').trim().toLowerCase();
+        const sameDept = Boolean(currentDept && dept === currentDept);
+        const sameCat = Boolean(currentCat && cat === currentCat);
+        const inStock = isInStock(p);
+        const notInFbt = !usedFbtIds.has(String(p._id));
+
+        let score = 0;
+        if (sameCat && sameDept) score += 120;
+        else if (sameCat) score += 80;
+        else if (sameDept) score += 50;
+        if (inStock) score += 20;
+        if (p.isFeatured) score += 10;
+        if (notInFbt) score += 30;
+
+        return { product: p, score };
+      })
+      .sort((a, b) => b.score - a.score);
+
+    const youMayAlsoLike = ymalScored.slice(0, 4).map((entry) => entry.product);
+
+    res.status(200).json({
+      success: true,
+      frequentlyBoughtTogether,
+      youMayAlsoLike,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 // @desc    Get single product by slug (or ObjectId fallback)
 // @route   GET /api/products/:slug
 // @access  Public
@@ -205,7 +410,10 @@ const createProduct = async (req, res, next) => {
       category,
       isFeatured,
       variants,
+      colorVariants,
       images,
+      image,
+      colors,
     } = req.body;
 
     if (!title || !description || price === undefined || !department || !category) {
@@ -218,35 +426,69 @@ const createProduct = async (req, res, next) => {
       throw new Error('Department must strictly be Men or Women');
     }
 
+    const paletteMap = await getPaletteMap();
+
     let parsedVariants = [];
     try {
-      parsedVariants = await normalizeVariants(parseJsonField(variants, []));
+      parsedVariants = await normalizeVariants(
+        parseJsonField(variants, []),
+        paletteMap
+      );
     } catch {
       res.status(400);
       throw new Error('Invalid variants format; expected JSON array');
+    }
+
+    let parsedColorVariants = [];
+    try {
+      parsedColorVariants = await normalizeColorVariants(
+        parseJsonField(colorVariants, []),
+        req.files || [],
+        paletteMap
+      );
+    } catch {
+      res.status(400);
+      throw new Error('Invalid colorVariants format; expected JSON array');
     }
 
     let productImages = [];
     try {
       const bodyImages = parseJsonField(images, []);
       if (Array.isArray(bodyImages)) {
-        productImages = bodyImages.map((img) =>
-          typeof img === 'string'
-            ? { url: img, public_id: '' }
-            : { url: img.url, public_id: img.public_id || '' }
-        );
+        productImages = bodyImages
+          .map((img) =>
+            typeof img === 'string'
+              ? { url: img.trim(), public_id: '' }
+              : { url: String(img?.url || '').trim(), public_id: img?.public_id || '' }
+          )
+          .filter((img) => img.url);
       }
     } catch {
       res.status(400);
       throw new Error('Invalid images format; expected JSON array');
     }
 
-    if (req.files && req.files.length > 0) {
+    const topLevelFiles = (req.files || []).filter(
+      (f) => !/^colorImages_\d+$/.test(String(f.fieldname || ''))
+    );
+    if (topLevelFiles.length > 0) {
       const uploadedImages = await Promise.all(
-        req.files.map((file) => uploadBufferToCloudinary(file.buffer, 'atelier/products'))
+        topLevelFiles.map((file) => uploadBufferToCloudinary(file.buffer, 'atelier/products'))
       );
       productImages = [...productImages, ...uploadedImages];
     }
+
+    if (productImages.length === 0 && parsedColorVariants.length > 0) {
+      productImages = deriveFallbackGallery(parsedColorVariants);
+    }
+
+    const fallbackPrimaryImage =
+      String(image || '').trim() ||
+      parsedColorVariants[0]?.images?.[0] ||
+      productImages[0]?.url ||
+      '';
+
+    const parsedColors = parseJsonField(colors, []);
 
     const computedSlug = slug
       ? slugify(slug, { lower: true, strict: true })
@@ -262,6 +504,9 @@ const createProduct = async (req, res, next) => {
       category: category.trim(),
       isFeatured: isFeatured === true || isFeatured === 'true',
       variants: parsedVariants,
+      colorVariants: parsedColorVariants,
+      image: fallbackPrimaryImage,
+      colors: Array.isArray(parsedColors) ? parsedColors : [],
       images: productImages,
     });
 
@@ -295,7 +540,10 @@ const updateProduct = async (req, res, next) => {
       category,
       isFeatured,
       variants,
+      colorVariants,
       images,
+      image,
+      colors,
       replaceImages,
     } = req.body;
 
@@ -320,25 +568,52 @@ const updateProduct = async (req, res, next) => {
       product.isFeatured = isFeatured === true || isFeatured === 'true';
     }
 
+    const paletteMap = await getPaletteMap();
+
     if (variants !== undefined) {
       try {
-        product.variants = await normalizeVariants(parseJsonField(variants, []));
+        product.variants = await normalizeVariants(
+          parseJsonField(variants, []),
+          paletteMap
+        );
       } catch {
         res.status(400);
         throw new Error('Invalid variants format; expected JSON array');
       }
     }
 
-    let nextImages = [...product.images];
+    if (colorVariants !== undefined) {
+      try {
+        product.colorVariants = await normalizeColorVariants(
+          parseJsonField(colorVariants, []),
+          req.files || [],
+          paletteMap
+        );
+      } catch {
+        res.status(400);
+        throw new Error('Invalid colorVariants format; expected JSON array');
+      }
+    }
+
+    if (colors !== undefined) {
+      const parsedColors = parseJsonField(colors, []);
+      if (Array.isArray(parsedColors)) {
+        product.colors = parsedColors;
+      }
+    }
+
+    let nextImages = [...(product.images || [])];
     if (images !== undefined) {
       try {
         const bodyImages = parseJsonField(images, []);
         if (Array.isArray(bodyImages)) {
-          nextImages = bodyImages.map((img) =>
-            typeof img === 'string'
-              ? { url: img, public_id: '' }
-              : { url: img.url, public_id: img.public_id || '' }
-          );
+          nextImages = bodyImages
+            .map((img) =>
+              typeof img === 'string'
+                ? { url: img.trim(), public_id: '' }
+                : { url: String(img?.url || '').trim(), public_id: img?.public_id || '' }
+            )
+            .filter((img) => img.url);
         }
       } catch {
         res.status(400);
@@ -346,9 +621,12 @@ const updateProduct = async (req, res, next) => {
       }
     }
 
-    if (req.files && req.files.length > 0) {
+    const topLevelFiles = (req.files || []).filter(
+      (f) => !/^colorImages_\d+$/.test(String(f.fieldname || ''))
+    );
+    if (topLevelFiles.length > 0) {
       const uploadedImages = await Promise.all(
-        req.files.map((file) => uploadBufferToCloudinary(file.buffer, 'atelier/products'))
+        topLevelFiles.map((file) => uploadBufferToCloudinary(file.buffer, 'atelier/products'))
       );
       if (replaceImages === true || replaceImages === 'true') {
         nextImages = uploadedImages;
@@ -357,7 +635,27 @@ const updateProduct = async (req, res, next) => {
       }
     }
 
+    if (
+      (nextImages.length === 0 || (colorVariants !== undefined && images === undefined)) &&
+      product.colorVariants?.length > 0
+    ) {
+      const derived = deriveFallbackGallery(product.colorVariants);
+      if (derived.length > 0) {
+        nextImages = derived;
+      }
+    }
+
     product.images = nextImages;
+
+    if (image !== undefined) {
+      product.image = String(image || '').trim();
+    } else {
+      product.image =
+        product.colorVariants?.[0]?.images?.[0] ||
+        nextImages[0]?.url ||
+        product.image ||
+        '';
+    }
 
     const updatedProduct = await product.save();
 
@@ -470,8 +768,10 @@ const createProductReview = async (req, res, next) => {
 module.exports = {
   getProducts,
   getProductBySlug,
+  getProductRecommendations,
   createProduct,
   updateProduct,
   deleteProduct,
   createProductReview,
+  uploadProductImages,
 };

@@ -47,6 +47,111 @@ export const getUniqueColors = (variants = []) => {
   return Array.from(map.values());
 };
 
+export const getProductColorOptions = (product) => {
+  if (!product) return [];
+  const map = new Map();
+
+  if (Array.isArray(product.colorVariants)) {
+    product.colorVariants.forEach((cv) => {
+      const name = String(cv.colorName || '').trim();
+      if (!name) return;
+      const imgs = Array.isArray(cv.images)
+        ? cv.images.map((u) => String(u || '').trim()).filter(Boolean)
+        : [];
+      map.set(name.toLowerCase(), {
+        color: name,
+        colorHex: resolveColorHex(name, cv.colorHex),
+        images: imgs,
+      });
+    });
+  }
+
+  if (Array.isArray(product.variants)) {
+    product.variants.forEach((v) => {
+      const name = String(v.color || '').trim();
+      if (!name) return;
+      const key = name.toLowerCase();
+      if (!map.has(key)) {
+        map.set(key, {
+          color: name,
+          colorHex: resolveColorHex(name, v.colorHex),
+          images: [],
+        });
+      } else {
+        const existing = map.get(key);
+        if (!existing.colorHex && v.colorHex) {
+          existing.colorHex = resolveColorHex(name, v.colorHex);
+        }
+      }
+    });
+  }
+
+  return Array.from(map.values());
+};
+
+export const getColorGalleryImages = (product, colorName, colorHex = '') => {
+  if (!product) return [];
+  const targetName = String(colorName || '').trim().toLowerCase();
+  const targetHex = String(colorHex || '').trim().toLowerCase();
+
+  // 1. Direct match inside colorVariants by colorName (case-insensitive) or colorHex
+  if (Array.isArray(product.colorVariants) && product.colorVariants.length > 0) {
+    const matched = product.colorVariants.find((cv) => {
+      const cvName = String(cv.colorName || '').trim().toLowerCase();
+      const cvHex = String(cv.colorHex || '').trim().toLowerCase();
+      return (
+        (targetName && cvName === targetName) ||
+        (targetHex && cvHex === targetHex)
+      );
+    });
+    if (matched && Array.isArray(matched.images) && matched.images.length > 0) {
+      return matched.images.filter(Boolean);
+    }
+  }
+
+  // 2. Fallback to legacy images array (product.images / product.image) with colorIndex mapping
+  const legacyImgs = (product.images || [])
+    .map((img) => (typeof img === 'string' ? img : img?.url))
+    .filter(Boolean);
+
+  if (legacyImgs.length === 0) {
+    return product.image ? [product.image] : [];
+  }
+
+  const colorOptions = getProductColorOptions(product);
+  const colorIndex = colorOptions.findIndex((c) => {
+    const cName = String(c.color || '').trim().toLowerCase();
+    const cHex = String(c.colorHex || '').trim().toLowerCase();
+    return (
+      (targetName && cName === targetName) ||
+      (targetHex && cHex === targetHex)
+    );
+  });
+
+  if (colorIndex >= 0 && legacyImgs.length > 1) {
+    // Only consider unclaimed pool when another colorVariant already claimed one of legacyImgs
+    const claimedPrimary = new Set(
+      (product.colorVariants || [])
+        .map((cv) => cv.images?.[0])
+        .filter(Boolean)
+    );
+    if (claimedPrimary.size > 0) {
+      const unclaimed = legacyImgs.filter((url) => !claimedPrimary.has(url));
+      if (unclaimed.length > 0) {
+        const rest = legacyImgs.filter((url) => !unclaimed.includes(url));
+        return [...unclaimed, ...rest];
+      }
+    }
+
+    const mappedIdx = colorIndex % legacyImgs.length;
+    const primary = legacyImgs[mappedIdx];
+    const remaining = legacyImgs.filter((_, idx) => idx !== mappedIdx);
+    return [primary, ...remaining];
+  }
+
+  return legacyImgs;
+};
+
 export const ALL_SIZES = ['XS', 'S', 'M', 'L', 'XL'];
 
 export const getTotalStock = (variants = []) =>

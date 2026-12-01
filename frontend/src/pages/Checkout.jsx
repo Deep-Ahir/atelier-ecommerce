@@ -1,10 +1,15 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Check, CreditCard, Lock, Tag, Truck } from 'lucide-react';
 import api from '../utils/api';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { formatINR, handleImageError } from '../utils/format';
+import {
+  calculateDeliveryEstimate,
+  isValidIndianPincode,
+  PINCODE_STORAGE_KEY,
+} from '../utils/delivery';
 
 const Checkout = () => {
   const { user, addAddress } = useAuth();
@@ -45,6 +50,22 @@ const Checkout = () => {
   const [validatingPromo, setValidatingPromo] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+
+  const effectivePincode = useMemo(() => {
+    const typed = String(shippingAddress.pincode || '').trim();
+    if (isValidIndianPincode(typed)) return typed;
+    try {
+      const stored = localStorage.getItem(PINCODE_STORAGE_KEY) || '';
+      return isValidIndianPincode(stored) ? stored : '';
+    } catch {
+      return '';
+    }
+  }, [shippingAddress.pincode]);
+
+  const deliveryEstimate = useMemo(
+    () => (effectivePincode ? calculateDeliveryEstimate(effectivePincode) : null),
+    [effectivePincode]
+  );
 
   const handleApplyPromo = async () => {
     if (!promoInput.trim()) return;
@@ -129,6 +150,8 @@ const Checkout = () => {
           shippingAddress,
           paymentMethod: 'COD',
           couponCode: appliedCoupon?.code || '',
+          estimatedDeliveryDate: deliveryEstimate?.expectedDateLabel || '',
+          deliveryWindow: deliveryEstimate?.windowLabel || '',
         });
 
         clearCart();
@@ -173,6 +196,8 @@ const Checkout = () => {
               shippingAddress,
               paymentMethod: 'Razorpay',
               couponCode: appliedCoupon?.code || '',
+              estimatedDeliveryDate: deliveryEstimate?.expectedDateLabel || '',
+              deliveryWindow: deliveryEstimate?.windowLabel || '',
               razorpayOrderId: response.razorpay_order_id,
               razorpayPaymentId: response.razorpay_payment_id,
               razorpaySignature: response.razorpay_signature,
@@ -617,6 +642,19 @@ const Checkout = () => {
               <span>White-Glove Courier</span>
               <span>Complimentary</span>
             </div>
+            {deliveryEstimate && (
+              <div className="pt-2 flex justify-between gap-4 font-body-md text-[#1A1A1A]">
+                <span className="text-[#444748]">Estimated Delivery</span>
+                <div className="text-right">
+                  <span className="block font-medium">
+                    {deliveryEstimate.dateRangeLabel}
+                  </span>
+                  <span className="font-caption uppercase tracking-[0.12em] text-[#666666] block">
+                    {deliveryEstimate.windowLabel}
+                  </span>
+                </div>
+              </div>
+            )}
             <div className="pt-4 border-t border-[#E5E0D8] flex items-baseline justify-between">
               <span className="font-label-lg uppercase tracking-[0.14em] text-[#1A1A1A]">
                 Total

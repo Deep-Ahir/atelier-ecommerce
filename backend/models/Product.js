@@ -36,6 +36,30 @@ const imageSchema = new mongoose.Schema(
   { _id: true }
 );
 
+const colorVariantSchema = new mongoose.Schema(
+  {
+    colorName: {
+      type: String,
+      required: [true, 'Color name is required'],
+      trim: true,
+    },
+    colorHex: {
+      type: String,
+      required: [true, 'Color hex is required'],
+      trim: true,
+      default: '#1A1A1A',
+    },
+    images: [
+      {
+        type: String,
+        required: true,
+        trim: true,
+      },
+    ],
+  },
+  { _id: true }
+);
+
 const reviewSchema = new mongoose.Schema(
   {
     user: {
@@ -113,6 +137,19 @@ const productSchema = new mongoose.Schema(
       default: false,
     },
     variants: [variantSchema],
+    colorVariants: {
+      type: [colorVariantSchema],
+      default: [],
+    },
+    image: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    colors: {
+      type: [String],
+      default: [],
+    },
     images: [imageSchema],
     reviews: [reviewSchema],
     numReviews: {

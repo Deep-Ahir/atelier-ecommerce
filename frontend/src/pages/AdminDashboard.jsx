@@ -31,6 +31,9 @@ const EMPTY_PRODUCT_FORM = {
   isFeatured: false,
   imageUrl: '',
   existingImages: [],
+  colorVariants: [
+    { colorName: 'Obsidian', colorHex: '#1A1A1A', images: [], pendingUrl: '' },
+  ],
   variants: [
     { color: 'Obsidian', colorHex: '#1A1A1A', size: 'S', stock: 5 },
     { color: 'Obsidian', colorHex: '#1A1A1A', size: 'M', stock: 8 },
@@ -51,6 +54,9 @@ const AdminDashboard = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [salesView, setSalesView] = useState('daily');
   const [restockingKey, setRestockingKey] = useState('');
+  const [editingDeliveryOrderId, setEditingDeliveryOrderId] = useState(null);
+  const [deliveryDateDraft, setDeliveryDateDraft] = useState('');
+  const [savingDeliveryId, setSavingDeliveryId] = useState('');
 
   // Category Manager State
   const [categoryForm, setCategoryForm] = useState({
@@ -76,6 +82,8 @@ const AdminDashboard = () => {
   const [productForm, setProductForm] = useState(EMPTY_PRODUCT_FORM);
   const [selectedFiles, setSelectedFiles] = useState([]);
   const [savingProduct, setSavingProduct] = useState(false);
+  const [uploadingColorIdx, setUploadingColorIdx] = useState(null);
+  const [bulkVariantStock, setBulkVariantStock] = useState(5);
   const [formError, setFormError] = useState('');
 
   const fetchData = async () => {
@@ -334,6 +342,31 @@ const AdminDashboard = () => {
     }
   };
 
+  const handleSaveDeliveryDate = async (orderId) => {
+    setSavingDeliveryId(orderId);
+    try {
+      const { data } = await api.put(`/orders/${orderId}/status`, {
+        estimatedDeliveryDate: deliveryDateDraft.trim(),
+      });
+      setOrders((prev) =>
+        prev.map((o) =>
+          o._id === orderId
+            ? {
+                ...o,
+                estimatedDeliveryDate: data.order.estimatedDeliveryDate,
+              }
+            : o
+        )
+      );
+      setEditingDeliveryOrderId(null);
+      setDeliveryDateDraft('');
+    } catch (err) {
+      console.error('Failed to update estimated delivery date:', err);
+    } finally {
+      setSavingDeliveryId('');
+    }
+  };
+
   const handleCreateColor = async (e) => {
     e.preventDefault();
     setColorError('');
@@ -387,12 +420,22 @@ const AdminDashboard = () => {
       ...EMPTY_PRODUCT_FORM,
       department: defaultDept,
       category: firstCat,
+      colorVariants: [
+        {
+          colorName: defaultColor.name,
+          colorHex: defaultColor.hex,
+          images: [],
+          pendingUrl: '',
+        },
+      ],
       variants: [
         { color: defaultColor.name, colorHex: defaultColor.hex, size: 'S', stock: 5 },
         { color: defaultColor.name, colorHex: defaultColor.hex, size: 'M', stock: 8 },
       ],
     });
     setSelectedFiles([]);
+    setUploadingColorIdx(null);
+    setBulkVariantStock(5);
     setFormError('');
     setProductModalOpen(true);
   };
@@ -402,6 +445,50 @@ const AdminDashboard = () => {
       ? product.department
       : 'Women';
     const defaultColor = paletteColors[0] || { name: 'Obsidian', hex: '#1A1A1A' };
+    const legacyImgList = (product.images || [])
+      .map((im) => im?.url)
+      .filter(Boolean);
+    if (legacyImgList.length === 0 && product.image) {
+      legacyImgList.push(product.image);
+    }
+
+    const seenColors = new Map();
+    if (Array.isArray(product.colorVariants)) {
+      product.colorVariants.forEach((cv) => {
+        const cn = String(cv.colorName || '').trim();
+        if (cn && !seenColors.has(cn.toLowerCase())) {
+          seenColors.set(cn.toLowerCase(), {
+            colorName: cn,
+            colorHex: cv.colorHex || '#1A1A1A',
+            images: Array.isArray(cv.images) ? [...cv.images] : [],
+            pendingUrl: '',
+          });
+        }
+      });
+    }
+    (product.variants || []).forEach((v) => {
+      const cn = String(v.color || '').trim();
+      if (cn && !seenColors.has(cn.toLowerCase())) {
+        seenColors.set(cn.toLowerCase(), {
+          colorName: cn,
+          colorHex: v.colorHex || '#1A1A1A',
+          images: seenColors.size === 0 ? [...legacyImgList] : [],
+          pendingUrl: '',
+        });
+      }
+    });
+    let initialColorVariants = Array.from(seenColors.values());
+    if (initialColorVariants.length === 0) {
+      initialColorVariants = [
+        {
+          colorName: defaultColor.name,
+          colorHex: defaultColor.hex,
+          images: [...legacyImgList],
+          pendingUrl: '',
+        },
+      ];
+    }
+
     setEditingProductId(product._id);
     setProductForm({
       title: product.title,
@@ -414,8 +501,9 @@ const AdminDashboard = () => {
       description: product.description,
       compositionAndCare: product.compositionAndCare || '',
       isFeatured: Boolean(product.isFeatured),
-      imageUrl: product.images?.[0]?.url || '',
+      imageUrl: product.images?.[0]?.url || product.image || '',
       existingImages: product.images || [],
+      colorVariants: initialColorVariants,
       variants: product.variants?.length
         ? product.variants.map((v) => ({
           color: v.color,
@@ -426,21 +514,234 @@ const AdminDashboard = () => {
         : [{ color: defaultColor.name, colorHex: defaultColor.hex, size: 'M', stock: 5 }],
     });
     setSelectedFiles([]);
+    setUploadingColorIdx(null);
+    setBulkVariantStock(5);
     setFormError('');
     setProductModalOpen(true);
+  };
+
+  const handleExpandAllSizesForRow = (rowIdx) => {
+    setProductForm((prev) => {
+      const targetRow = prev.variants?.[rowIdx];
+      if (!targetRow) return prev;
+
+      const fallbackColor =
+        prev.colorVariants?.[0]?.colorName || paletteColors[0]?.name || 'Obsidian';
+      const fallbackHex =
+        prev.colorVariants?.[0]?.colorHex || paletteColors[0]?.hex || '#1A1A1A';
+
+      const colorName = String(targetRow.color || fallbackColor).trim();
+      const colorHex = targetRow.colorHex || fallbackHex;
+      const colorLower = colorName.toLowerCase();
+
+      const rawStock = targetRow.stock;
+      const resolvedStock =
+        rawStock === '' ||
+        rawStock === null ||
+        rawStock === undefined ||
+        Number.isNaN(Number(rawStock))
+          ? 5
+          : Math.max(0, Number(rawStock));
+
+      const existingSizesOtherRows = new Set(
+        (prev.variants || [])
+          .filter(
+            (other, oIdx) =>
+              oIdx !== rowIdx &&
+              String(other.color || '').trim().toLowerCase() === colorLower
+          )
+          .map((other) => other.size)
+      );
+
+      const expandedRows = ALL_SIZES.filter(
+        (sizeOption) => !existingSizesOtherRows.has(sizeOption)
+      ).map((sizeOption) => ({
+        color: colorName,
+        colorHex,
+        size: sizeOption,
+        stock: resolvedStock,
+      }));
+
+      return {
+        ...prev,
+        variants: [
+          ...prev.variants.slice(0, rowIdx),
+          ...expandedRows,
+          ...prev.variants.slice(rowIdx + 1),
+        ],
+      };
+    });
+  };
+
+  const handleAddAllSizesForAllColors = () => {
+    const resolvedBulkStock =
+      bulkVariantStock === '' ||
+      bulkVariantStock === null ||
+      bulkVariantStock === undefined ||
+      Number.isNaN(Number(bulkVariantStock))
+        ? 5
+        : Math.max(0, Number(bulkVariantStock));
+
+    setProductForm((prev) => {
+      const colorMap = new Map();
+
+      (prev.colorVariants || []).forEach((cv) => {
+        const cn = String(cv.colorName || '').trim();
+        if (cn && !colorMap.has(cn.toLowerCase())) {
+          colorMap.set(cn.toLowerCase(), {
+            colorName: cn,
+            colorHex: cv.colorHex || '#1A1A1A',
+          });
+        }
+      });
+
+      if (colorMap.size === 0) {
+        (prev.variants || []).forEach((v) => {
+          const cn = String(v.color || '').trim();
+          if (cn && !colorMap.has(cn.toLowerCase())) {
+            colorMap.set(cn.toLowerCase(), {
+              colorName: cn,
+              colorHex: v.colorHex || '#1A1A1A',
+            });
+          }
+        });
+      }
+
+      if (colorMap.size === 0) {
+        const defaultCol = paletteColors[0] || {
+          name: 'Obsidian',
+          hex: '#1A1A1A',
+        };
+        colorMap.set(defaultCol.name.toLowerCase(), {
+          colorName: defaultCol.name,
+          colorHex: defaultCol.hex,
+        });
+      }
+
+      const existingKeys = new Set(
+        (prev.variants || []).map(
+          (v) =>
+            `${String(v.color || '').trim().toLowerCase()}::${String(v.size || '').trim()}`
+        )
+      );
+
+      const generated = [];
+      colorMap.forEach(({ colorName, colorHex }) => {
+        ALL_SIZES.forEach((sizeOption) => {
+          const key = `${colorName.toLowerCase()}::${sizeOption}`;
+          if (!existingKeys.has(key)) {
+            existingKeys.add(key);
+            generated.push({
+              color: colorName,
+              colorHex,
+              size: sizeOption,
+              stock: resolvedBulkStock,
+            });
+          }
+        });
+      });
+
+      if (generated.length === 0) return prev;
+
+      return {
+        ...prev,
+        variants: [...(prev.variants || []), ...generated],
+      };
+    });
+  };
+
+  const handleUploadColorFiles = async (colorIdx, fileList) => {
+    const files = Array.from(fileList || []);
+    if (files.length === 0) return;
+    setFormError('');
+    setUploadingColorIdx(colorIdx);
+    try {
+      const uploadData = new FormData();
+      files.forEach((file) => uploadData.append('images', file));
+      const { data } = await api.post('/products/upload', uploadData);
+      const newUrls = data.urls || [];
+      setProductForm((prev) => {
+        const next = [...prev.colorVariants];
+        if (!next[colorIdx]) return prev;
+        const merged = Array.from(
+          new Set([...(next[colorIdx].images || []), ...newUrls])
+        );
+        next[colorIdx] = { ...next[colorIdx], images: merged };
+        return { ...prev, colorVariants: next };
+      });
+    } catch (err) {
+      setFormError(
+        err.response?.data?.message ||
+          'Cloudinary upload failed for selected images. You can also paste image URLs directly.'
+      );
+    } finally {
+      setUploadingColorIdx(null);
+    }
+  };
+
+  const handleAddColorUrl = (colorIdx) => {
+    setProductForm((prev) => {
+      const next = [...prev.colorVariants];
+      const target = next[colorIdx];
+      const cleanUrl = String(target?.pendingUrl || '').trim();
+      if (!target || !cleanUrl) return prev;
+      const merged = Array.from(new Set([...(target.images || []), cleanUrl]));
+      next[colorIdx] = { ...target, images: merged, pendingUrl: '' };
+      return { ...prev, colorVariants: next };
+    });
   };
 
   const handleSaveProduct = async (e) => {
     e.preventDefault();
     setFormError('');
+    if (uploadingColorIdx !== null) {
+      setFormError('Please wait for image upload to finish before saving.');
+      return;
+    }
     if (!productForm.department || !productForm.category) {
       setFormError('Please select both a Department and Category.');
       return;
     }
-    if (!productForm.variants.length) {
+
+    const cleanedColorVariants = (productForm.colorVariants || [])
+      .map((cv) => {
+        const extraPending = String(cv.pendingUrl || '').trim();
+        const combinedImgs = Array.from(
+          new Set([
+            ...(cv.images || []),
+            ...(extraPending ? [extraPending] : []),
+          ].filter(Boolean))
+        );
+        return {
+          colorName: String(cv.colorName || '').trim(),
+          colorHex: String(cv.colorHex || '#1A1A1A').trim() || '#1A1A1A',
+          images: combinedImgs,
+        };
+      })
+      .filter((cv) => cv.colorName && cv.images.length > 0);
+
+    // Ensure every color variant with images has at least one size/stock row so it is selectable on storefront
+    const syncedVariants = [...(productForm.variants || [])];
+    const variantColorSet = new Set(
+      syncedVariants.map((v) => String(v.color || '').trim().toLowerCase())
+    );
+    cleanedColorVariants.forEach((cv) => {
+      if (!variantColorSet.has(cv.colorName.toLowerCase())) {
+        syncedVariants.push({
+          color: cv.colorName,
+          colorHex: cv.colorHex,
+          size: 'M',
+          stock: 5,
+        });
+        variantColorSet.add(cv.colorName.toLowerCase());
+      }
+    });
+
+    if (!syncedVariants.length) {
       setFormError('At least one size/color variant is required.');
       return;
     }
+
     setSavingProduct(true);
     try {
       const formData = new FormData();
@@ -451,10 +752,24 @@ const AdminDashboard = () => {
       formData.append('description', productForm.description);
       formData.append('compositionAndCare', productForm.compositionAndCare);
       formData.append('isFeatured', String(productForm.isFeatured));
-      formData.append('variants', JSON.stringify(productForm.variants));
+      formData.append('variants', JSON.stringify(syncedVariants));
+      formData.append('colorVariants', JSON.stringify(cleanedColorVariants));
 
       const trimmedUrl = productForm.imageUrl.trim();
-      if (editingProductId) {
+      const colorDerivedImages = cleanedColorVariants.flatMap((cv) =>
+        cv.images.map((url) => ({ url, public_id: '' }))
+      );
+
+      if (colorDerivedImages.length > 0) {
+        const extraUrl =
+          trimmedUrl && !colorDerivedImages.some((i) => i.url === trimmedUrl)
+            ? [{ url: trimmedUrl, public_id: '' }]
+            : [];
+        formData.append(
+          'images',
+          JSON.stringify([...colorDerivedImages, ...extraUrl])
+        );
+      } else if (editingProductId) {
         const preserved = [...(productForm.existingImages || [])];
         if (trimmedUrl) {
           if (preserved.length === 0) {
@@ -1356,6 +1671,7 @@ const AdminDashboard = () => {
                       <th className="py-3.5 px-4">Client &amp; City</th>
                       <th className="py-3.5 px-4">Garment / Piece</th>
                       <th className="py-3.5 px-4">Recorded</th>
+                      <th className="py-3.5 px-4">Est. Delivery</th>
                       <th className="py-3.5 px-4">Amount</th>
                       <th className="py-3.5 px-6">Status</th>
                     </tr>
@@ -1394,6 +1710,61 @@ const AdminDashboard = () => {
                           <span className="block uppercase">
                             {order.paymentMethod} ({order.paymentStatus})
                           </span>
+                        </td>
+                        <td className="py-4 px-4">
+                          {editingDeliveryOrderId === order._id ? (
+                            <div className="flex items-center gap-1.5">
+                              <input
+                                type="text"
+                                value={deliveryDateDraft}
+                                onChange={(e) => setDeliveryDateDraft(e.target.value)}
+                                placeholder="e.g. Tue, 1 Dec 2026"
+                                className="w-36 border border-[#E5E0D8] focus:border-[#1A1A1A] bg-[#FFFFFF] px-2 py-1 text-xs focus:outline-none"
+                              />
+                              <button
+                                type="button"
+                                disabled={savingDeliveryId === order._id}
+                                onClick={() => handleSaveDeliveryDate(order._id)}
+                                className="border border-[#1A1A1A] bg-[#1A1A1A] text-[#FAF9F6] px-2 py-1 font-caption uppercase tracking-[0.12em] disabled:opacity-50"
+                              >
+                                Save
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingDeliveryOrderId(null);
+                                  setDeliveryDateDraft('');
+                                }}
+                                className="text-[#666666] hover:text-[#1A1A1A] p-1"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="flex items-center gap-2">
+                              <div>
+                                <p className="font-body-md text-xs text-[#1A1A1A]">
+                                  {order.estimatedDeliveryDate || 'Not set'}
+                                </p>
+                                {order.deliveryWindow && (
+                                  <span className="font-caption text-[#666666] block">
+                                    {order.deliveryWindow}
+                                  </span>
+                                )}
+                              </div>
+                              <button
+                                type="button"
+                                title="Edit Estimated Delivery Date"
+                                onClick={() => {
+                                  setEditingDeliveryOrderId(order._id);
+                                  setDeliveryDateDraft(order.estimatedDeliveryDate || '');
+                                }}
+                                className="text-[#666666] hover:text-[#1A1A1A] p-1"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" strokeWidth={1.35} />
+                              </button>
+                            </div>
+                          )}
                         </td>
                         <td className="py-4 px-4 tabular-nums font-medium">
                           {formatINR(order.totalAmount)}
@@ -1594,10 +1965,290 @@ const AdminDashboard = () => {
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+              {/* Color-Variant Multiple Image Galleries */}
+              <div>
+                <div className="flex items-center justify-between mb-2">
+                  <div>
+                    <span className="font-caption uppercase tracking-[0.14em] text-[#666666] block">
+                      Color-Variant Image Galleries
+                    </span>
+                    <span className="font-caption text-[#8A857C]">
+                      Upload multiple Cloudinary photos or paste URLs per color swatch
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const usedNames = new Set(
+                        (productForm.colorVariants || []).map((c) =>
+                          String(c.colorName || '').toLowerCase()
+                        )
+                      );
+                      const nextPreset =
+                        paletteColors.find(
+                          (c) => !usedNames.has(c.name.toLowerCase())
+                        ) || { name: 'New Shade', hex: '#1A1A1A' };
+                      setProductForm({
+                        ...productForm,
+                        colorVariants: [
+                          ...(productForm.colorVariants || []),
+                          {
+                            colorName: nextPreset.name,
+                            colorHex: nextPreset.hex,
+                            images: [],
+                            pendingUrl: '',
+                          },
+                        ],
+                      });
+                    }}
+                    className="font-caption uppercase tracking-[0.14em] text-[#1A1A1A] underline shrink-0"
+                  >
+                    + Add Color Gallery
+                  </button>
+                </div>
+
+                <div className="space-y-4">
+                  {(productForm.colorVariants || []).map((cv, cIdx) => (
+                    <div
+                      key={cIdx}
+                      className="border border-[#E5E0D8] p-4 bg-[#FAF9F6] space-y-3"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-caption uppercase tracking-[0.12em] text-[#666666] mr-1">
+                            Presets:
+                          </span>
+                          {paletteColors.map((preset) => {
+                            const active =
+                              String(cv.colorName || '').toLowerCase() ===
+                              preset.name.toLowerCase();
+                            return (
+                              <button
+                                key={preset._id}
+                                type="button"
+                                title={`${preset.name} (${preset.hex})`}
+                                onClick={() => {
+                                  const next = [...productForm.colorVariants];
+                                  next[cIdx] = {
+                                    ...next[cIdx],
+                                    colorName: preset.name,
+                                    colorHex: preset.hex,
+                                  };
+                                  setProductForm({
+                                    ...productForm,
+                                    colorVariants: next,
+                                  });
+                                }}
+                                className={`w-5 h-5 rounded-full border border-[#B8B4AC] transition-all ${
+                                  active
+                                    ? 'ring-1 ring-[#1A1A1A] ring-offset-1 ring-offset-[#FAF9F6]'
+                                    : ''
+                                }`}
+                                style={{ backgroundColor: preset.hex }}
+                              />
+                            );
+                          })}
+                        </div>
+                        {(productForm.colorVariants || []).length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const next = productForm.colorVariants.filter(
+                                (_, i) => i !== cIdx
+                              );
+                              setProductForm({
+                                ...productForm,
+                                colorVariants: next,
+                              });
+                            }}
+                            className="font-caption uppercase tracking-[0.12em] text-[#BA1A1A] hover:underline inline-flex items-center gap-1"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                            <span>Remove</span>
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                        <div className="sm:col-span-6">
+                          <label className="font-caption uppercase tracking-[0.12em] text-[#666666] block mb-1">
+                            Color Name
+                          </label>
+                          <input
+                            type="text"
+                            value={cv.colorName}
+                            onChange={(e) => {
+                              const next = [...productForm.colorVariants];
+                              next[cIdx] = {
+                                ...next[cIdx],
+                                colorName: e.target.value,
+                              };
+                              setProductForm({
+                                ...productForm,
+                                colorVariants: next,
+                              });
+                            }}
+                            placeholder="e.g. Midnight Blue"
+                            className="w-full bg-[#FFFFFF] border border-[#E5E0D8] px-2.5 py-1.5 font-body-md text-xs focus:border-[#1A1A1A] focus:outline-none"
+                          />
+                        </div>
+                        <div className="sm:col-span-6">
+                          <label className="font-caption uppercase tracking-[0.12em] text-[#666666] block mb-1">
+                            Swatch Color Picker &amp; Hex
+                          </label>
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="color"
+                              value={
+                                /^#[0-9A-Fa-f]{6}$/.test(cv.colorHex || '')
+                                  ? cv.colorHex
+                                  : '#1A1A1A'
+                              }
+                              onChange={(e) => {
+                                const next = [...productForm.colorVariants];
+                                next[cIdx] = {
+                                  ...next[cIdx],
+                                  colorHex: e.target.value.toUpperCase(),
+                                };
+                                setProductForm({
+                                  ...productForm,
+                                  colorVariants: next,
+                                });
+                              }}
+                              className="w-9 h-8 border border-[#E5E0D8] bg-[#FFFFFF] cursor-pointer p-0.5 shrink-0"
+                            />
+                            <input
+                              type="text"
+                              value={cv.colorHex}
+                              onChange={(e) => {
+                                const next = [...productForm.colorVariants];
+                                next[cIdx] = {
+                                  ...next[cIdx],
+                                  colorHex: e.target.value.toUpperCase(),
+                                };
+                                setProductForm({
+                                  ...productForm,
+                                  colorVariants: next,
+                                });
+                              }}
+                              placeholder="#1A1A1A"
+                              className="flex-1 bg-[#FFFFFF] border border-[#E5E0D8] px-2.5 py-1.5 text-xs uppercase focus:border-[#1A1A1A] focus:outline-none tabular-nums"
+                            />
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                        <div className="sm:col-span-7">
+                          <label className="font-caption uppercase tracking-[0.12em] text-[#666666] block mb-1">
+                            Add Image URL
+                          </label>
+                          <div className="flex gap-2">
+                            <input
+                              type="url"
+                              value={cv.pendingUrl || ''}
+                              onChange={(e) => {
+                                const next = [...productForm.colorVariants];
+                                next[cIdx] = {
+                                  ...next[cIdx],
+                                  pendingUrl: e.target.value,
+                                };
+                                setProductForm({
+                                  ...productForm,
+                                  colorVariants: next,
+                                });
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  handleAddColorUrl(cIdx);
+                                }
+                              }}
+                              placeholder="https://..."
+                              className="flex-1 bg-[#FFFFFF] border border-[#E5E0D8] px-2.5 py-1.5 text-xs focus:border-[#1A1A1A] focus:outline-none"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => handleAddColorUrl(cIdx)}
+                              className="px-3 py-1.5 border border-[#1A1A1A] bg-[#FFFFFF] hover:bg-[#1A1A1A] hover:text-white font-caption uppercase tracking-[0.12em] transition-colors shrink-0"
+                            >
+                              Add
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="sm:col-span-5">
+                          <label className="font-caption uppercase tracking-[0.12em] text-[#666666] block mb-1">
+                            {uploadingColorIdx === cIdx
+                              ? 'Uploading to Cloudinary...'
+                              : 'Upload Multi-Angle Photos'}
+                          </label>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            multiple
+                            disabled={uploadingColorIdx === cIdx}
+                            onChange={(e) => {
+                              handleUploadColorFiles(cIdx, e.target.files);
+                              e.target.value = '';
+                            }}
+                            className="w-full text-xs text-[#666666] py-1"
+                          />
+                        </div>
+                      </div>
+
+                      {cv.images?.length > 0 && (
+                        <div className="flex flex-wrap gap-2.5 pt-1">
+                          {cv.images.map((url, imgIdx) => (
+                            <div
+                              key={`${url}-${imgIdx}`}
+                              className="relative w-14 aspect-[3/4] border border-[#E5E0D8] bg-[#FFFFFF] overflow-hidden group"
+                            >
+                              <img
+                                src={url}
+                                alt={`${cv.colorName} preview ${imgIdx + 1}`}
+                                onError={handleImageError}
+                                className="w-full h-full object-cover"
+                              />
+                              {imgIdx === 0 && (
+                                <span className="absolute bottom-0 inset-x-0 bg-[#1A1A1A]/80 text-[#FAF9F6] text-[9px] text-center uppercase tracking-[0.1em] py-0.5">
+                                  Main
+                                </span>
+                              )}
+                              <button
+                                type="button"
+                                aria-label="Remove thumbnail"
+                                onClick={() => {
+                                  const next = [...productForm.colorVariants];
+                                  next[cIdx] = {
+                                    ...next[cIdx],
+                                    images: next[cIdx].images.filter(
+                                      (_, j) => j !== imgIdx
+                                    ),
+                                  };
+                                  setProductForm({
+                                    ...productForm,
+                                    colorVariants: next,
+                                  });
+                                }}
+                                className="absolute top-0.5 right-0.5 w-4 h-4 bg-[#1A1A1A] text-white flex items-center justify-center opacity-80 hover:opacity-100"
+                              >
+                                <X className="w-2.5 h-2.5" />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Legacy / Optional Fallback Image Override */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 pt-2 border-t border-[#E5E0D8]">
                 <div>
                   <label className="font-caption uppercase tracking-[0.14em] text-[#666666] block mb-1">
-                    Primary Image URL
+                    Fallback Image URL (Optional)
                   </label>
                   <input
                     type="url"
@@ -1605,13 +2256,13 @@ const AdminDashboard = () => {
                     onChange={(e) =>
                       setProductForm({ ...productForm, imageUrl: e.target.value })
                     }
-                    placeholder="https://images.unsplash.com/..."
+                    placeholder="Auto-filled from first Color Gallery if empty"
                     className="w-full bg-transparent border-b border-[#E5E0D8] focus:border-[#1A1A1A] py-2 font-body-md focus:outline-none"
                   />
                 </div>
                 <div>
                   <label className="font-caption uppercase tracking-[0.14em] text-[#666666] block mb-1">
-                    Or Upload via Cloudinary
+                    Extra Fallback Upload (Optional)
                   </label>
                   <input
                     type="file"
@@ -1627,54 +2278,95 @@ const AdminDashboard = () => {
 
               {/* Variant Matrix */}
               <div>
-                <div className="flex items-center justify-between mb-2">
+                <div className="flex flex-wrap items-center justify-between gap-2.5 mb-2.5">
                   <span className="font-caption uppercase tracking-[0.14em] text-[#666666]">
-                    Size &amp; Color Variants
+                    Size &amp; Color Stock Variants
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const defaultColor = paletteColors[0] || {
-                        name: 'Obsidian',
-                        hex: '#1A1A1A',
-                      };
-                      setProductForm({
-                        ...productForm,
-                        variants: [
-                          ...productForm.variants,
-                          {
-                            color: defaultColor.name,
-                            colorHex: defaultColor.hex,
-                            size: 'L',
-                            stock: 5,
-                          },
-                        ],
-                      });
-                    }}
-                    className="font-caption uppercase tracking-[0.14em] text-[#1A1A1A] underline"
-                  >
-                    + Add Variant
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <div className="flex items-center gap-1.5">
+                      <label
+                        htmlFor="bulk-variant-stock"
+                        className="font-caption uppercase tracking-[0.12em] text-[#666666] text-[10px]"
+                      >
+                        Default Qty
+                      </label>
+                      <input
+                        id="bulk-variant-stock"
+                        type="number"
+                        min="0"
+                        value={bulkVariantStock}
+                        onChange={(e) =>
+                          setBulkVariantStock(
+                            e.target.value === '' ? '' : Number(e.target.value)
+                          )
+                        }
+                        title="Default stock quantity for generated sizes"
+                        className="w-14 bg-[#FFFFFF] border border-[#E5E0D8] px-2 py-1 text-xs text-center tabular-nums focus:border-[#1A1A1A] focus:outline-none"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleAddAllSizesForAllColors}
+                      className="px-2.5 py-1 border border-[#1A1A1A] bg-[#FFFFFF] hover:bg-[#1A1A1A] hover:text-[#FAF9F6] text-[#1A1A1A] font-caption uppercase tracking-[0.12em] text-[11px] transition-colors"
+                    >
+                      + Add All Sizes For All Colors
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const firstCv = productForm.colorVariants?.[0];
+                        const defaultColor = firstCv?.colorName
+                          ? { name: firstCv.colorName, hex: firstCv.colorHex }
+                          : paletteColors[0] || {
+                              name: 'Obsidian',
+                              hex: '#1A1A1A',
+                            };
+                        setProductForm({
+                          ...productForm,
+                          variants: [
+                            ...productForm.variants,
+                            {
+                              color: defaultColor.name,
+                              colorHex: defaultColor.hex,
+                              size: 'L',
+                              stock: 5,
+                            },
+                          ],
+                        });
+                      }}
+                      className="font-caption uppercase tracking-[0.14em] text-[#1A1A1A] underline"
+                    >
+                      + Add Variant
+                    </button>
+                  </div>
                 </div>
 
                 <div className="space-y-2.5 max-h-52 overflow-y-auto pr-1">
                   {productForm.variants.map((v, idx) => {
-                    const rowPalette = paletteColors.some(
-                      (c) => c.name.toLowerCase() === String(v.color || '').toLowerCase()
-                    )
-                      ? paletteColors
-                      : [
-                          ...paletteColors,
-                          ...(v.color
-                            ? [
-                                {
-                                  _id: `legacy-${idx}`,
-                                  name: v.color,
-                                  hex: v.colorHex || '#1A1A1A',
-                                },
-                              ]
-                            : []),
-                        ];
+                    const combinedMap = new Map();
+                    (productForm.colorVariants || []).forEach((cv, cIdx) => {
+                      const cn = String(cv.colorName || '').trim();
+                      if (cn && !combinedMap.has(cn.toLowerCase())) {
+                        combinedMap.set(cn.toLowerCase(), {
+                          _id: `cv-${cIdx}`,
+                          name: cn,
+                          hex: cv.colorHex || '#1A1A1A',
+                        });
+                      }
+                    });
+                    paletteColors.forEach((c) => {
+                      if (!combinedMap.has(c.name.toLowerCase())) {
+                        combinedMap.set(c.name.toLowerCase(), c);
+                      }
+                    });
+                    if (v.color && !combinedMap.has(String(v.color).toLowerCase())) {
+                      combinedMap.set(String(v.color).toLowerCase(), {
+                        _id: `legacy-${idx}`,
+                        name: v.color,
+                        hex: v.colorHex || '#1A1A1A',
+                      });
+                    }
+                    const rowPalette = Array.from(combinedMap.values());
 
                     return (
                       <div
@@ -1721,12 +2413,18 @@ const AdminDashboard = () => {
                           <select
                             value={v.size}
                             onChange={(e) => {
+                              const nextSize = e.target.value;
+                              if (nextSize === 'ALL') {
+                                handleExpandAllSizesForRow(idx);
+                                return;
+                              }
                               const next = [...productForm.variants];
-                              next[idx] = { ...next[idx], size: e.target.value };
+                              next[idx] = { ...next[idx], size: nextSize };
                               setProductForm({ ...productForm, variants: next });
                             }}
                             className="bg-[#FFFFFF] border border-[#E5E0D8] px-2.5 py-1.5 text-xs focus:border-[#1A1A1A] focus:outline-none"
                           >
+                            <option value="ALL">ALL (XS–XL)</option>
                             {ALL_SIZES.map((s) => (
                               <option key={s} value={s}>
                                 {s}

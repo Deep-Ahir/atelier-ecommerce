@@ -82,6 +82,16 @@ const orderSchema = new mongoose.Schema(
       enum: ['Placed', 'Packed', 'Shipped', 'Delivered', 'Cancelled'],
       default: 'Placed',
     },
+    estimatedDeliveryDate: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    deliveryWindow: {
+      type: String,
+      default: '10:00 AM – 8:00 PM',
+      trim: true,
+    },
     couponCode: {
       type: String,
       default: '',

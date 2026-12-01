@@ -29,10 +29,34 @@ export const CartProvider = ({ children }) => {
   const openCart = () => setIsCartOpen(true);
   const closeCart = () => setIsCartOpen(false);
 
-  const addToCart = (product, color, size, quantity = 1) => {
+  const addToCart = (
+    product,
+    color,
+    size,
+    quantity = 1,
+    variantImage = '',
+    variantColorHex = ''
+  ) => {
     const matchedVariant = product.variants?.find(
-      (v) => v.color === color && v.size === size
+      (v) => v.color.toLowerCase() === String(color || '').trim().toLowerCase() && v.size === size
     );
+    const matchedColorVariant = product.colorVariants?.find(
+      (cv) =>
+        String(cv.colorName || '').trim().toLowerCase() ===
+        String(color || '').trim().toLowerCase()
+    );
+    const resolvedImage =
+      variantImage ||
+      matchedColorVariant?.images?.[0] ||
+      product.images?.[0]?.url ||
+      product.image ||
+      '';
+    const resolvedColorHex =
+      variantColorHex ||
+      resolveColorHex(
+        color,
+        matchedColorVariant?.colorHex || matchedVariant?.colorHex
+      );
     const maxStock = matchedVariant?.stock ?? 10;
 
     setItems((prev) => {
@@ -44,7 +68,13 @@ export const CartProvider = ({ children }) => {
       if (idx > -1) {
         const updated = [...prev];
         const nextQty = Math.min(updated[idx].quantity + quantity, maxStock);
-        updated[idx] = { ...updated[idx], quantity: nextQty, maxStock };
+        updated[idx] = {
+          ...updated[idx],
+          quantity: nextQty,
+          maxStock,
+          image: resolvedImage || updated[idx].image,
+          colorHex: resolvedColorHex || updated[idx].colorHex,
+        };
         return updated;
       }
 
@@ -55,9 +85,9 @@ export const CartProvider = ({ children }) => {
           slug: product.slug,
           title: product.title,
           price: product.price,
-          image: product.images?.[0]?.url || '',
+          image: resolvedImage,
           color,
-          colorHex: resolveColorHex(color, matchedVariant?.colorHex),
+          colorHex: resolvedColorHex,
           size,
           quantity: Math.min(quantity, Math.max(1, maxStock)),
           maxStock,

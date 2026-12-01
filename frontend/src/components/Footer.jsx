@@ -125,10 +125,38 @@ const Footer = () => {
             Provenance &amp; Legal
           </h4>
           <ul className="space-y-2.5 font-body-md text-[#444748]">
-            <li>Biella &amp; Prato Heritage Mills</li>
-            <li>Traceability Manifest</li>
-            <li>Privacy Policy</li>
-            <li>Terms of Service</li>
+            <li>
+              <Link
+                to="/provenance/heritage-mills"
+                className="hover:text-[#1A1A1A] transition-colors"
+              >
+                Biella &amp; Prato Heritage Mills
+              </Link>
+            </li>
+            <li>
+              <Link
+                to="/provenance/traceability"
+                className="hover:text-[#1A1A1A] transition-colors"
+              >
+                Traceability Manifest
+              </Link>
+            </li>
+            <li>
+              <Link
+                to="/legal/privacy-policy"
+                className="hover:text-[#1A1A1A] transition-colors"
+              >
+                Privacy Policy
+              </Link>
+            </li>
+            <li>
+              <Link
+                to="/legal/terms-of-service"
+                className="hover:text-[#1A1A1A] transition-colors"
+              >
+                Terms of Service
+              </Link>
+            </li>
           </ul>
         </div>
       </div>

@@ -239,6 +239,31 @@ const Profile = () => {
                           {order.paymentStatus}
                         </span>
                       </p>
+                      {order.orderStatus === 'Delivered' ? (
+                        <p className="font-caption uppercase tracking-[0.12em] text-[#1A1A1A] mt-1.5">
+                          Delivered on{' '}
+                          {new Date(order.updatedAt || order.createdAt).toLocaleDateString(
+                            'en-IN',
+                            {
+                              weekday: 'short',
+                              day: 'numeric',
+                              month: 'short',
+                              year: 'numeric',
+                            }
+                          )}
+                        </p>
+                      ) : (
+                        order.orderStatus !== 'Cancelled' &&
+                        order.estimatedDeliveryDate && (
+                          <p className="font-caption uppercase tracking-[0.12em] text-[#444748] mt-1.5">
+                            Arriving by{' '}
+                            <span className="text-[#1A1A1A] font-medium">
+                              {order.estimatedDeliveryDate}
+                            </span>{' '}
+                            ({order.deliveryWindow || '10:00 AM – 8:00 PM'})
+                          </p>
+                        )
+                      )}
                     </div>
                     <div className="text-right">
                       <span className="font-headline-sm text-[#1A1A1A] tabular-nums block">

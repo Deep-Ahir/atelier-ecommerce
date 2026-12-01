@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Route, Routes, useLocation } from 'react-router-dom';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
@@ -13,10 +13,18 @@ import Wishlist from './pages/Wishlist';
 import OrderConfirmation from './pages/OrderConfirmation';
 import AdminDashboard from './pages/AdminDashboard';
 import Auth from './pages/Auth';
+import HeritageMills from './pages/HeritageMills';
+import TraceabilityManifest from './pages/TraceabilityManifest';
+import PrivacyPolicy from './pages/PrivacyPolicy';
+import TermsOfService from './pages/TermsOfService';
 
 const App = () => {
   const location = useLocation();
   const isAdminRoute = location.pathname.startsWith('/admin');
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [location.pathname]);
 
   return (
     <div className="min-h-screen flex flex-col bg-[#FAF9F6] text-[#1A1A1A]">
@@ -62,6 +70,16 @@ const App = () => {
               </ProtectedRoute>
             }
           />
+          <Route
+            path="/provenance/heritage-mills"
+            element={<HeritageMills />}
+          />
+          <Route
+            path="/provenance/traceability"
+            element={<TraceabilityManifest />}
+          />
+          <Route path="/legal/privacy-policy" element={<PrivacyPolicy />} />
+          <Route path="/legal/terms-of-service" element={<TermsOfService />} />
           <Route
             path="/admin"
             element={

@@ -87,7 +87,7 @@ const OrderConfirmation = () => {
         </div>
 
         {/* Metadata */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 py-6 border-b border-[#E5E0D8]">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 py-6 border-b border-[#E5E0D8]">
           <div>
             <span className="font-caption uppercase tracking-[0.16em] text-[#666666] block mb-1">
               Order Reference
@@ -110,6 +110,17 @@ const OrderConfirmation = () => {
             </span>
             <span className="font-body-md text-[#1A1A1A]">
               {order.shippingAddress?.city}, {order.shippingAddress?.state}
+            </span>
+          </div>
+          <div>
+            <span className="font-caption uppercase tracking-[0.16em] text-[#666666] block mb-1">
+              Estimated Delivery
+            </span>
+            <span className="font-body-md font-medium text-[#1A1A1A] block">
+              {order.estimatedDeliveryDate || '3–5 Business Days'}
+            </span>
+            <span className="font-caption uppercase tracking-[0.12em] text-[#666666] block">
+              {order.deliveryWindow || '10:00 AM – 8:00 PM'}
             </span>
           </div>
         </div>

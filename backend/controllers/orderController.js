@@ -4,40 +4,56 @@ const Product = require('../models/Product');
 const { sendOrderEmail } = require('../utils/sendEmail');
 const { generateInvoicePDF } = require('../utils/generateInvoicePDF');
 const { evaluateCoupon } = require('./couponController');
+const {
+  calculateEstimatedDelivery,
+  DEFAULT_DELIVERY_WINDOW,
+} = require('../utils/deliveryEstimate');
 
 const escapeRegex = (str) => String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-const dispatchOrderEmail = ({ email, customerName, order, type }) => {
-  void (async () => {
-    try {
-      let attachments = [];
-      if (type === 'CONFIRMATION') {
-        try {
-          const pdfBuffer = await generateInvoicePDF(order);
-          const orderIdShort = String(order._id || '').slice(-6).toUpperCase();
-          attachments = [
-            {
-              filename: `ATELIER-Invoice-${orderIdShort}.pdf`,
-              content: pdfBuffer,
-              contentType: 'application/pdf',
-            },
-          ];
-        } catch (pdfErr) {
-          console.error(`Invoice PDF generation error: ${pdfErr.message}`);
-        }
+const dispatchOrderEmail = async ({ email, customerName, order, type }) => {
+  try {
+    let attachments = [];
+    if (type === 'CONFIRMATION') {
+      try {
+        const pdfBuffer = await generateInvoicePDF(order);
+        const orderIdShort = String(order._id || '').slice(-6).toUpperCase();
+        attachments = [
+          {
+            filename: `ATELIER-Invoice-${orderIdShort}.pdf`,
+            content: pdfBuffer,
+            contentType: 'application/pdf',
+          },
+        ];
+      } catch (pdfErr) {
+        console.error(`[EMAIL_ERROR] Invoice PDF generation failed: ${pdfErr.message}`);
       }
-
-      await sendOrderEmail({
-        to: email,
-        customerName,
-        order,
-        type,
-        attachments,
-      });
-    } catch (emailErr) {
-      console.error(`Order email notification error: ${emailErr.message}`);
     }
-  })();
+
+    const result = await sendOrderEmail({
+      to: email,
+      customerName,
+      order,
+      type,
+      attachments,
+    });
+
+    if (result?.sent) {
+      console.log(
+        `[EMAIL_SENT] type=${type} orderId=${order._id} to=${email} messageId=${result.messageId}`
+      );
+    } else {
+      console.error(
+        `[EMAIL_ERROR] type=${type} orderId=${order._id} to=${email} reason=${
+          result?.error || result?.reason || 'Unknown delivery failure'
+        }`
+      );
+    }
+  } catch (emailErr) {
+    console.error(
+      `[EMAIL_ERROR] type=${type} orderId=${order._id} to=${email} error=${emailErr.message}`
+    );
+  }
 };
 
 const verifyRazorpaySignature = (orderId, paymentId, signature) => {
@@ -76,6 +92,8 @@ const createOrder = async (req, res, next) => {
       razorpayPaymentId,
       razorpaySignature,
       couponCode,
+      estimatedDeliveryDate: providedDeliveryDate,
+      deliveryWindow: providedDeliveryWindow,
     } = req.body;
 
     if (!Array.isArray(items) || items.length === 0) {
@@ -201,6 +219,17 @@ const createOrder = async (req, res, next) => {
       totalAmount = Math.max(0, totalAmount - discountAmount);
     }
 
+    const computedDelivery = calculateEstimatedDelivery(
+      shippingAddress.pincode || shippingAddress.postalCode
+    );
+    const resolvedDeliveryDate =
+      (providedDeliveryDate && String(providedDeliveryDate).trim()) ||
+      computedDelivery.estimatedDeliveryDate;
+    const resolvedDeliveryWindow =
+      (providedDeliveryWindow && String(providedDeliveryWindow).trim()) ||
+      computedDelivery.deliveryWindow ||
+      DEFAULT_DELIVERY_WINDOW;
+
     const order = await Order.create({
       user: req.user._id,
       items: orderItems,
@@ -210,12 +239,14 @@ const createOrder = async (req, res, next) => {
       razorpayOrderId: razorpayOrderId || '',
       razorpayPaymentId: razorpayPaymentId || '',
       orderStatus: 'Placed',
+      estimatedDeliveryDate: resolvedDeliveryDate,
+      deliveryWindow: resolvedDeliveryWindow,
       couponCode: appliedCouponCode,
       discountAmount,
       totalAmount,
     });
 
-    dispatchOrderEmail({
+    await dispatchOrderEmail({
       email: req.user.email,
       customerName: req.user.name || shippingAddress.fullName,
       order,
@@ -282,7 +313,12 @@ const getAllOrders = async (req, res, next) => {
 // @access  Private/Admin
 const updateOrderStatus = async (req, res, next) => {
   try {
-    const { orderStatus, paymentStatus } = req.body;
+    const {
+      orderStatus,
+      paymentStatus,
+      estimatedDeliveryDate,
+      deliveryWindow,
+    } = req.body;
 
     const order = await Order.findById(req.params.id).populate(
       'user',
@@ -315,6 +351,14 @@ const updateOrderStatus = async (req, res, next) => {
       order.paymentStatus = paymentStatus;
     }
 
+    if (estimatedDeliveryDate !== undefined) {
+      order.estimatedDeliveryDate = String(estimatedDeliveryDate || '').trim();
+    }
+
+    if (deliveryWindow !== undefined && String(deliveryWindow).trim()) {
+      order.deliveryWindow = String(deliveryWindow).trim();
+    }
+
     const updatedOrder = await order.save();
 
     if (
@@ -322,7 +366,7 @@ const updateOrderStatus = async (req, res, next) => {
       orderStatus !== previousStatus &&
       ['Shipped', 'Delivered'].includes(updatedOrder.orderStatus)
     ) {
-      dispatchOrderEmail({
+      await dispatchOrderEmail({
         email: order.user?.email,
         customerName: order.user?.name || updatedOrder.shippingAddress?.fullName,
         order: updatedOrder,
@@ -393,7 +437,7 @@ const cancelOrder = async (req, res, next) => {
     order.orderStatus = 'Cancelled';
     const updatedOrder = await order.save();
 
-    dispatchOrderEmail({
+    await dispatchOrderEmail({
       email: order.user?.email || req.user.email,
       customerName:
         order.user?.name || req.user.name || order.shippingAddress?.fullName,

@@ -1,7 +1,14 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Heart, ShoppingBag } from 'lucide-react';
-import { formatINR, getUniqueColors, getTotalStock, handleImageError, PLACEHOLDER_IMAGE_URL } from '../utils/format';
+import {
+  formatINR,
+  getColorGalleryImages,
+  getProductColorOptions,
+  getTotalStock,
+  handleImageError,
+  PLACEHOLDER_IMAGE_URL,
+} from '../utils/format';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 
@@ -10,14 +17,27 @@ const ProductCard = ({ product, badgeLabel }) => {
   const { user, isAuthenticated, toggleWishlist } = useAuth();
   const navigate = useNavigate();
 
-  const colors = getUniqueColors(product.variants);
+  const colors = getProductColorOptions(product);
   const [selectedColor, setSelectedColor] = useState(colors[0]?.color || '');
   const [hoveredColor, setHoveredColor] = useState('');
   const totalStock = getTotalStock(product.variants);
+  const displayColorName = hoveredColor || selectedColor || colors[0]?.color;
   const activeColorName = selectedColor || colors[0]?.color;
+  const activeColorOption = colors.find(
+    (c) => c.color.toLowerCase() === String(displayColorName || '').toLowerCase()
+  );
+  const previewImages = getColorGalleryImages(
+    product,
+    displayColorName,
+    activeColorOption?.colorHex || ''
+  );
+  const cardImageUrl = previewImages[0] || product.images?.[0]?.url || product.image || PLACEHOLDER_IMAGE_URL;
+
   const firstAvailableVariant =
     product.variants?.find(
-      (v) => v.color === activeColorName && v.stock > 0
+      (v) =>
+        v.color.toLowerCase() === String(activeColorName || '').toLowerCase() &&
+        v.stock > 0
     ) ||
     product.variants?.find((v) => v.stock > 0) ||
     product.variants?.[0];
@@ -33,11 +53,19 @@ const ProductCard = ({ product, badgeLabel }) => {
       navigate(`/product/${product.slug}`);
       return;
     }
+    const chosenImages = getColorGalleryImages(product, firstAvailableVariant.color);
+    const chosenOption = colors.find(
+      (c) =>
+        c.color.toLowerCase() ===
+        String(firstAvailableVariant.color || '').toLowerCase()
+    );
     addToCart(
       product,
       firstAvailableVariant.color,
       firstAvailableVariant.size,
-      1
+      1,
+      chosenImages[0] || cardImageUrl,
+      chosenOption?.colorHex || firstAvailableVariant.colorHex || ''
     );
   };
 
@@ -70,11 +98,15 @@ const ProductCard = ({ product, badgeLabel }) => {
         className="relative block w-full aspect-[3/4] bg-[#EFEEEB] overflow-hidden border border-[#E5E0D8]"
       >
         <img
-          src={product.images?.[0]?.url || PLACEHOLDER_IMAGE_URL}
-          alt={product.title}
+          src={cardImageUrl}
+          alt={
+            displayColorName
+              ? `${product.title} — ${displayColorName}`
+              : product.title
+          }
           loading="lazy"
           onError={handleImageError}
-          className="w-full h-full object-cover object-center transition-transform duration-700 ease-out group-hover:scale-105"
+          className="w-full h-full object-cover object-center transition-all duration-500 ease-out group-hover:scale-105"
         />
 
         {tag && (

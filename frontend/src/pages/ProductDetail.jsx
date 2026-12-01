@@ -4,6 +4,7 @@ import {
   Award,
   ChevronDown,
   Heart,
+  MapPin,
   RefreshCw,
   Ruler,
   ShieldCheck,
@@ -11,11 +12,27 @@ import {
   Truck,
 } from 'lucide-react';
 import api from '../utils/api';
-import { ALL_SIZES, formatINR, getUniqueColors, handleImageError } from '../utils/format';
+import {
+  ALL_SIZES,
+  formatINR,
+  getColorGalleryImages,
+  getProductColorOptions,
+  handleImageError,
+  PLACEHOLDER_IMAGE_URL,
+} from '../utils/format';
+import {
+  calculateDeliveryEstimate,
+  getISTCutoffStatus,
+  isValidIndianPincode,
+  PINCODE_STORAGE_KEY,
+} from '../utils/delivery';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
-import ProductCard from '../components/ProductCard';
 import SizeGuideModal from '../components/SizeGuideModal';
+import FrequentlyBoughtTogether from '../components/FrequentlyBoughtTogether';
+import YouMayAlsoLike from '../components/YouMayAlsoLike';
+import RecentlyViewed from '../components/RecentlyViewed';
+import { recordRecentlyViewed } from '../utils/recentlyViewed';
 
 const ProductDetail = () => {
   const { slug } = useParams();
@@ -24,14 +41,57 @@ const ProductDetail = () => {
   const { user, isAuthenticated, toggleWishlist } = useAuth();
 
   const [product, setProduct] = useState(null);
-  const [related, setRelated] = useState([]);
-  const [recentlyViewed, setRecentlyViewed] = useState([]);
+  const [fbtProducts, setFbtProducts] = useState([]);
+  const [youMayAlsoLike, setYouMayAlsoLike] = useState([]);
+  const [recsLoading, setRecsLoading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [selectedColor, setSelectedColor] = useState('');
   const [hoveredColor, setHoveredColor] = useState('');
+  const [currentGalleryImages, setCurrentGalleryImages] = useState([]);
+  const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [selectedSize, setSelectedSize] = useState('');
   const [openAccordion, setOpenAccordion] = useState('composition');
   const [sizeGuideOpen, setSizeGuideOpen] = useState(false);
+
+  // Pincode & Estimated Delivery state
+  const [pincodeInput, setPincodeInput] = useState(() => {
+    try {
+      return localStorage.getItem(PINCODE_STORAGE_KEY) || '';
+    } catch {
+      return '';
+    }
+  });
+  const [checkedPincode, setCheckedPincode] = useState(() => {
+    try {
+      const saved = localStorage.getItem(PINCODE_STORAGE_KEY) || '';
+      return isValidIndianPincode(saved) ? saved : '';
+    } catch {
+      return '';
+    }
+  });
+  const [pincodeError, setPincodeError] = useState('');
+
+  const deliveryEstimate = useMemo(
+    () => (checkedPincode ? calculateDeliveryEstimate(checkedPincode) : null),
+    [checkedPincode]
+  );
+  const cutoffStatus = useMemo(() => getISTCutoffStatus(), []);
+
+  const handleCheckPincode = (e) => {
+    e.preventDefault();
+    const clean = pincodeInput.trim();
+    if (!isValidIndianPincode(clean)) {
+      setPincodeError('Please enter a valid 6-digit Indian pincode.');
+      return;
+    }
+    setPincodeError('');
+    setCheckedPincode(clean);
+    try {
+      localStorage.setItem(PINCODE_STORAGE_KEY, clean);
+    } catch {
+      // Ignore storage quota errors
+    }
+  };
 
   // Review state
   const [reviewRating, setReviewRating] = useState(5);
@@ -49,43 +109,45 @@ const ProductDetail = () => {
         const prod = data.product;
         setProduct(prod);
 
-        const colors = getUniqueColors(prod.variants);
-        const defaultVariant =
-          prod.variants?.find((v) => v.stock > 0) || prod.variants?.[0];
-        setSelectedColor(defaultVariant?.color || colors[0]?.color || '');
-        setSelectedSize(defaultVariant?.size || '');
+        const colors = getProductColorOptions(prod);
+        const preferredColor =
+          prod.colorVariants?.[0]?.colorName ||
+          prod.variants?.find((v) => v.stock > 0)?.color ||
+          colors[0]?.color ||
+          '';
+        const matchingSizeVariant =
+          prod.variants?.find(
+            (v) =>
+              v.color.toLowerCase() === preferredColor.toLowerCase() &&
+              v.stock > 0
+          ) ||
+          prod.variants?.find((v) => v.stock > 0) ||
+          prod.variants?.[0];
+        const initialColor = preferredColor || matchingSizeVariant?.color || '';
+        const initialHex =
+          colors.find(
+            (c) => c.color.toLowerCase() === initialColor.toLowerCase()
+          )?.colorHex || '';
+        setSelectedColor(initialColor);
+        setCurrentGalleryImages(
+          getColorGalleryImages(prod, initialColor, initialHex)
+        );
+        setActiveImageIndex(0);
+        setSelectedSize(matchingSizeVariant?.size || '');
 
-        const relRes = await api.get('/products');
-        const allCatalog = relRes.data.products || [];
-        const others = allCatalog.filter((p) => p._id !== prod._id).slice(0, 3);
-        setRelated(others);
+        recordRecentlyViewed(prod);
 
-        // Update & compute Recently Viewed pieces in localStorage
-        const STORAGE_KEY = 'atelier_recently_viewed';
-        let storedIds = [];
+        setRecsLoading(true);
         try {
-          const raw = localStorage.getItem(STORAGE_KEY);
-          storedIds = raw ? JSON.parse(raw) : [];
-          if (!Array.isArray(storedIds)) storedIds = [];
-        } catch {
-          storedIds = [];
-        }
-
-        const recentOtherProducts = storedIds
-          .filter((id) => id !== prod._id)
-          .map((id) => allCatalog.find((p) => p._id === id))
-          .filter(Boolean)
-          .slice(0, 4);
-        setRecentlyViewed(recentOtherProducts);
-
-        const nextIds = [
-          prod._id,
-          ...storedIds.filter((id) => id !== prod._id),
-        ].slice(0, 8);
-        try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(nextIds));
-        } catch {
-          // Ignore storage quota errors
+          const recsRes = await api.get(`/products/${prod._id}/recommendations`);
+          setFbtProducts(recsRes.data?.frequentlyBoughtTogether || []);
+          setYouMayAlsoLike(recsRes.data?.youMayAlsoLike || []);
+        } catch (recErr) {
+          console.error('Failed to load recommendations:', recErr);
+          setFbtProducts([]);
+          setYouMayAlsoLike([]);
+        } finally {
+          setRecsLoading(false);
         }
       } catch (err) {
         console.error('Failed to load product detail:', err);
@@ -99,15 +161,34 @@ const ProductDetail = () => {
   }, [slug]);
 
   const colors = useMemo(
-    () => getUniqueColors(product?.variants || []),
+    () => getProductColorOptions(product),
     [product]
   );
+
+  const selectedColorOption = useMemo(
+    () =>
+      colors.find(
+        (c) => c.color.toLowerCase() === String(selectedColor || '').toLowerCase()
+      ) || null,
+    [colors, selectedColor]
+  );
+
+  const galleryImages = useMemo(() => {
+    if (currentGalleryImages.length > 0) return currentGalleryImages;
+    return getColorGalleryImages(
+      product,
+      selectedColor,
+      selectedColorOption?.colorHex || ''
+    );
+  }, [currentGalleryImages, product, selectedColor, selectedColorOption]);
 
   const sizeAvailability = useMemo(() => {
     const map = {};
     ALL_SIZES.forEach((s) => {
       const match = product?.variants?.find(
-        (v) => v.color === selectedColor && v.size === s
+        (v) =>
+          v.color.toLowerCase() === String(selectedColor || '').toLowerCase() &&
+          v.size === s
       );
       map[s] = match ? match.stock : 0;
     });
@@ -118,10 +199,30 @@ const ProductDetail = () => {
     ? sizeAvailability[selectedSize] || 0
     : 0;
 
-  const handleColorSelect = (colorName) => {
-    setSelectedColor(colorName);
+  const handleColorSelect = (colorInput) => {
+    const colorName =
+      typeof colorInput === 'string' ? colorInput : colorInput?.color || '';
+    const option =
+      typeof colorInput === 'object' && colorInput !== null
+        ? colorInput
+        : colors.find(
+            (c) =>
+              c.color.toLowerCase() === String(colorName).trim().toLowerCase()
+          );
+
+    const resolvedName = option?.color || colorName;
+    const resolvedHex = option?.colorHex || '';
+
+    setSelectedColor(resolvedName);
+    setCurrentGalleryImages(
+      getColorGalleryImages(product, resolvedName, resolvedHex)
+    );
+    setActiveImageIndex(0);
+
     const matchingForColor = product?.variants?.filter(
-      (v) => v.color === colorName && v.stock > 0
+      (v) =>
+        v.color.toLowerCase() === String(resolvedName || '').toLowerCase() &&
+        v.stock > 0
     );
     if (!matchingForColor?.some((v) => v.size === selectedSize)) {
       setSelectedSize(matchingForColor?.[0]?.size || '');
@@ -132,7 +233,16 @@ const ProductDetail = () => {
     if (!product || !selectedColor || !selectedSize || activeVariantStock <= 0) {
       return;
     }
-    addToCart(product, selectedColor, selectedSize, 1);
+    const primaryColorImage =
+      galleryImages[0] || product.images?.[0]?.url || product.image || '';
+    addToCart(
+      product,
+      selectedColor,
+      selectedSize,
+      1,
+      primaryColorImage,
+      selectedColorOption?.colorHex || ''
+    );
   };
 
   const isWishlisted = user?.wishlist?.some(
@@ -203,7 +313,12 @@ const ProductDetail = () => {
     );
   }
 
-  const images = product.images?.length ? product.images : [];
+  const displayGallery = galleryImages.length
+    ? galleryImages
+    : [PLACEHOLDER_IMAGE_URL];
+  const safeImageIndex =
+    activeImageIndex < displayGallery.length ? activeImageIndex : 0;
+  const activeMainImage = displayGallery[safeImageIndex];
 
   return (
     <div className="flex flex-col w-full bg-[#FAF9F6]">
@@ -228,25 +343,52 @@ const ProductDetail = () => {
       {/* Main 60/40 Split */}
       <section className="w-full px-5 lg:px-12 pt-8 pb-16">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-start">
-          {/* Left Column (7 cols): Editorial Image Stack */}
-          <div className="lg:col-span-7 flex flex-col gap-6">
-            {images.map((img, index) => (
-              <div
-                key={img._id || img.url || index}
-                className="relative w-full bg-[#FFFFFF] border border-[#E5E0D8] overflow-hidden group"
-              >
-                <span className="absolute top-4 left-4 z-10 font-caption tracking-[0.16em] uppercase bg-[#FAF9F6]/90 px-2.5 py-1 text-[#1A1A1A] backdrop-blur-sm">
-                  Figure 0{index + 1} /{' '}
-                  {index === 0 ? 'Profile Silhouette' : 'Atelier Detail'}
-                </span>
-                <img
-                  src={img.url}
-                  alt={`${product.title} view ${index + 1}`}
-                  onError={handleImageError}
-                  className="w-full aspect-[3/4] object-cover transition-transform duration-700 ease-out group-hover:scale-[1.01]"
-                />
+          {/* Left Column (7 cols): Multi-Image Gallery per Selected Color */}
+          <div className="lg:col-span-7 flex flex-col gap-4">
+            {/* Main Active Preview Image */}
+            <div className="relative w-full bg-[#FFFFFF] border border-[#E5E0D8] overflow-hidden group">
+              <span className="absolute top-4 left-4 z-10 font-caption tracking-[0.16em] uppercase bg-[#FAF9F6]/90 px-2.5 py-1 text-[#1A1A1A] backdrop-blur-sm">
+                Figure 0{safeImageIndex + 1} /{' '}
+                {selectedColor || (safeImageIndex === 0 ? 'Profile Silhouette' : 'Atelier Detail')}
+              </span>
+              <img
+                key={`${selectedColor}-${activeMainImage}`}
+                src={activeMainImage}
+                alt={`${product.title} ${selectedColor ? `in ${selectedColor}` : ''} view ${safeImageIndex + 1}`}
+                onError={handleImageError}
+                className="w-full aspect-[3/4] object-cover transition-opacity duration-500 ease-out group-hover:scale-[1.01]"
+              />
+            </div>
+
+            {/* Thumbnail Strip for Active Color */}
+            {displayGallery.length > 1 && (
+              <div className="grid grid-cols-4 sm:grid-cols-5 lg:grid-cols-6 gap-3">
+                {displayGallery.map((imgUrl, idx) => {
+                  const isThumbActive = idx === safeImageIndex;
+                  return (
+                    <button
+                      key={`${selectedColor}-thumb-${idx}-${imgUrl}`}
+                      type="button"
+                      onClick={() => setActiveImageIndex(idx)}
+                      onMouseEnter={() => setActiveImageIndex(idx)}
+                      aria-label={`View angle ${idx + 1}${selectedColor ? ` in ${selectedColor}` : ''}`}
+                      className={`relative aspect-[3/4] bg-[#EFEEEB] overflow-hidden border transition-all ${
+                        isThumbActive
+                          ? 'border-[#1A1A1A] ring-1 ring-[#1A1A1A]'
+                          : 'border-[#E5E0D8] opacity-75 hover:opacity-100 hover:border-[#8A857C]'
+                      }`}
+                    >
+                      <img
+                        src={imgUrl}
+                        alt={`${product.title} thumbnail ${idx + 1}`}
+                        onError={handleImageError}
+                        className="w-full h-full object-cover"
+                      />
+                    </button>
+                  );
+                })}
               </div>
-            ))}
+            )}
 
             <div className="flex items-center justify-between text-[#666666] font-caption uppercase tracking-[0.14em] py-4 border-t border-[#E5E0D8]">
               <span>Photographed at Salone di Como / Studio Archives</span>
@@ -328,12 +470,14 @@ const ProductDetail = () => {
               </div>
               <div className="flex flex-wrap items-center gap-3">
                 {colors.map((c) => {
-                  const active = c.color === selectedColor;
+                  const active =
+                    c.color.toLowerCase() ===
+                    String(selectedColor || '').toLowerCase();
                   return (
                     <button
                       key={c.color}
                       type="button"
-                      onClick={() => handleColorSelect(c.color)}
+                      onClick={() => handleColorSelect(c)}
                       onMouseEnter={() => setHoveredColor(c.color)}
                       onMouseLeave={() => setHoveredColor('')}
                       title={c.color}
@@ -431,6 +575,86 @@ const ProductDetail = () => {
                   fill={isWishlisted ? 'currentColor' : 'none'}
                 />
               </button>
+            </div>
+
+            {/* Delivery Estimate & Pincode Availability */}
+            <div className="border border-[#E5E0D8] bg-[#FFFFFF] p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2 font-label-sm uppercase tracking-[0.16em] text-[#1A1A1A]">
+                  <MapPin className="w-3.5 h-3.5 text-[#1A1A1A]" strokeWidth={1.35} />
+                  <span>Delivery &amp; Pincode Availability</span>
+                </div>
+                {deliveryEstimate && (
+                  <span className="font-caption uppercase tracking-[0.12em] text-[#666666]">
+                    {deliveryEstimate.isFastZone ? 'Priority Zone' : 'Standard'}
+                  </span>
+                )}
+              </div>
+
+              <form onSubmit={handleCheckPincode} className="flex gap-2">
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  value={pincodeInput}
+                  onChange={(e) => {
+                    const digits = e.target.value.replace(/\D/g, '').slice(0, 6);
+                    setPincodeInput(digits);
+                    if (pincodeError) setPincodeError('');
+                  }}
+                  placeholder="Enter 6-digit pincode (e.g. 400001)"
+                  aria-label="Delivery Pincode"
+                  className="flex-1 bg-[#FAF9F6] border border-[#E5E0D8] focus:border-[#1A1A1A] px-3 py-2 font-body-md text-xs tracking-[0.08em] focus:outline-none tabular-nums"
+                />
+                <button
+                  type="submit"
+                  className="px-4 py-2 border border-[#1A1A1A] bg-[#FAF9F6] text-[#1A1A1A] hover:bg-[#1A1A1A] hover:text-[#FAF9F6] transition-colors font-caption uppercase tracking-[0.16em] shrink-0"
+                >
+                  Check
+                </button>
+              </form>
+
+              {pincodeError && (
+                <p className="font-caption text-[#BA1A1A]">{pincodeError}</p>
+              )}
+
+              {deliveryEstimate ? (
+                <div className="pt-2 border-t border-[#E5E0D8] space-y-1.5">
+                  <div className="flex items-start gap-2 text-[#1A1A1A]">
+                    <Truck
+                      className="w-4 h-4 shrink-0 mt-0.5 text-[#1A1A1A]"
+                      strokeWidth={1.35}
+                    />
+                    <p className="font-body-md text-xs text-[#1A1A1A]">
+                      Estimated Delivery by{' '}
+                      <span className="font-medium underline underline-offset-4">
+                        {deliveryEstimate.dateRangeLabel}
+                      </span>{' '}
+                      <span className="text-[#666666]">
+                        ({deliveryEstimate.minDays}–{deliveryEstimate.maxDays} business days)
+                      </span>
+                    </p>
+                  </div>
+                  <p className="font-caption text-[#666666] pl-6">
+                    Order before 6:00 PM IST for same-day dispatch •{' '}
+                    <span className="text-[#1A1A1A]">
+                      {deliveryEstimate.cutoff.countdownText}
+                    </span>
+                  </p>
+                  <p className="font-caption uppercase tracking-[0.12em] text-[#444748] pl-6">
+                    Free Standard Delivery • Cash on Delivery Available
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-1">
+                  <p className="font-caption text-[#666666]">
+                    Order before 6:00 PM IST for same-day dispatch • {cutoffStatus.countdownText}
+                  </p>
+                  <p className="font-caption uppercase tracking-[0.12em] text-[#444748]">
+                    Free Standard Delivery • Cash on Delivery Available
+                  </p>
+                </div>
+              )}
             </div>
 
             {/* 3 Value Pillars */}
@@ -535,6 +759,19 @@ const ProductDetail = () => {
           </div>
         </div>
       </section>
+
+      {/* Frequently Bought Together / Complete The Look */}
+      <FrequentlyBoughtTogether
+        currentProduct={product}
+        currentSelection={{
+          color: selectedColor,
+          colorHex: selectedColorOption?.colorHex || '',
+          size: selectedSize,
+          image: galleryImages[0] || '',
+        }}
+        companionProducts={fbtProducts}
+        loading={recsLoading}
+      />
 
       {/* Customer Reviews & Verified Fit Section */}
       <section className="w-full px-5 lg:px-12 py-16 border-t border-[#E5E0D8] bg-[#FAF9F6]">
@@ -763,59 +1000,11 @@ const ProductDetail = () => {
         </div>
       </section>
 
-      {/* Complete the Silhouette */}
-      {related.length > 0 && (
-        <section className="w-full px-5 lg:px-12 py-16 border-t border-[#E5E0D8]">
-          <div className="flex items-end justify-between mb-10">
-            <div>
-              <span className="font-caption uppercase tracking-[0.18em] text-[#666666] block mb-1">
-                Harmonious Ensemble
-              </span>
-              <h2 className="font-headline-lg text-[#1A1A1A]">
-                Complete the Silhouette
-              </h2>
-            </div>
-            <Link
-              to="/catalog"
-              className="font-label-sm uppercase tracking-[0.16em] text-[#1A1A1A] border-b border-[#1A1A1A] pb-1 hover:opacity-60"
-            >
-              Explore Full Lookbook
-            </Link>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {related.map((item) => (
-              <ProductCard key={item._id} product={item} />
-            ))}
-          </div>
-        </section>
-      )}
+      {/* You May Also Like */}
+      <YouMayAlsoLike products={youMayAlsoLike} loading={recsLoading} />
 
-      {/* Recently Viewed Pieces */}
-      {recentlyViewed.length > 0 && (
-        <section className="w-full px-5 lg:px-12 py-16 border-t border-[#E5E0D8] bg-[#FAF9F6]">
-          <div className="flex items-end justify-between mb-10">
-            <div>
-              <span className="font-caption uppercase tracking-[0.18em] text-[#666666] block mb-1">
-                Your Viewing History
-              </span>
-              <h2 className="font-headline-lg text-[#1A1A1A]">
-                Recently Viewed Pieces
-              </h2>
-            </div>
-            <Link
-              to="/catalog"
-              className="font-label-sm uppercase tracking-[0.16em] text-[#1A1A1A] border-b border-[#1A1A1A] pb-1 hover:opacity-60"
-            >
-              View Archive
-            </Link>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            {recentlyViewed.map((item) => (
-              <ProductCard key={item._id} product={item} />
-            ))}
-          </div>
-        </section>
-      )}
+      {/* Recently Viewed Carousel */}
+      <RecentlyViewed excludeProductId={product._id} refreshKey={product._id} />
 
       <SizeGuideModal
         isOpen={sizeGuideOpen}

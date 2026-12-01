@@ -1,15 +1,108 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, ArrowUpRight, Check } from 'lucide-react';
+import {
+  ArrowRight,
+  ArrowUpRight,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+} from 'lucide-react';
 import api from '../utils/api';
 import ProductCard from '../components/ProductCard';
+import RecentlyViewed from '../components/RecentlyViewed';
 import { handleImageError } from '../utils/format';
+
+const HERO_SLIDES = [
+  {
+    id: 'signature-edit',
+    eyebrow: 'VOLUME 01 — CURATED ARCHIVE',
+    titlePrefix: 'The Signature',
+    titleItalic: 'Edit',
+    subtitle:
+      'Timeless silhouettes cut from fine Italian virgin wool, crisp organic cotton, and architectural tailoring for every season.',
+    primaryCta: { label: 'EXPLORE COLLECTION', to: '/catalog' },
+    secondaryCta: { label: 'READ MANIFESTO', to: '/provenance/traceability' },
+    image:
+      'https://images.unsplash.com/photo-1539109136881-3be0616acf4b?auto=format&fit=crop&w=2000&q=85',
+    alt: 'The Signature Edit — Atelier Curated Archive',
+  },
+  {
+    id: 'architectural-tailoring',
+    eyebrow: 'MENSWEAR — REFINED ESSENTIALS',
+    titlePrefix: 'Architectural',
+    titleItalic: 'Tailoring',
+    subtitle:
+      'Elevated everyday staples crafted for effortless poise—from structured overshirts to relaxed pleated trousers.',
+    primaryCta: { label: 'EXPLORE MEN', to: '/catalog?department=Men' },
+    secondaryCta: { label: 'NEW ARRIVALS', to: '/catalog?sort=newest' },
+    image:
+      'https://images.unsplash.com/photo-1617137968427-85924c800a22?auto=format&fit=crop&w=2000&q=85',
+    alt: 'Architectural Tailoring — Menswear Refined Essentials',
+  },
+  {
+    id: 'pure-materiality',
+    eyebrow: 'WOMENSWEAR — FLUID FORMS',
+    titlePrefix: 'Pure',
+    titleItalic: 'Materiality',
+    subtitle:
+      'Understated drapery, Grade-A cashmere knitwear, and enduring pieces woven by heritage mills.',
+    primaryCta: { label: 'EXPLORE WOMEN', to: '/catalog?department=Women' },
+    secondaryCta: { label: 'HERITAGE MILLS', to: '/provenance/heritage-mills' },
+    image:
+      'https://images.unsplash.com/photo-1490481651871-ab68de25d43d?auto=format&fit=crop&w=2000&q=85',
+    alt: 'Pure Materiality — Womenswear Fluid Forms',
+  },
+  {
+    id: 'tactile-craftsmanship',
+    eyebrow: 'ARTISANAL TEXTILES — BIELLA & PRATO',
+    titlePrefix: 'Tactile',
+    titleItalic: 'Craftsmanship',
+    subtitle:
+      'Natural breathable weaves, raw silk blends, and meticulous hand-finished seams built for longevity.',
+    primaryCta: { label: 'DISCOVER NEW ARRIVALS', to: '/catalog?sort=newest' },
+    secondaryCta: { label: 'TRACEABILITY', to: '/provenance/traceability' },
+    image:
+      'https://images.unsplash.com/photo-1558769132-cb1aea458c5e?auto=format&fit=crop&w=2000&q=85',
+    alt: 'Tactile Craftsmanship — Biella & Prato Artisanal Textiles',
+  },
+  {
+    id: 'quiet-permanence',
+    eyebrow: 'CAPSULE WARDROBE — MONOCHROME STUDY',
+    titlePrefix: 'Quiet',
+    titleItalic: 'Permanence',
+    subtitle:
+      'Versatile neutral tones and clean geometric lines designed to transcend fleeting trends.',
+    primaryCta: { label: 'SHOP FULL CATALOG', to: '/catalog' },
+    secondaryCta: { label: 'OUR HERITAGE', to: '/provenance/heritage-mills' },
+    image:
+      'https://images.unsplash.com/photo-1445205170230-053b83016050?auto=format&fit=crop&w=2000&q=85',
+    alt: 'Quiet Permanence — Capsule Wardrobe Monochrome Study',
+  },
+];
 
 const Home = () => {
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [dispatchEmail, setDispatchEmail] = useState('');
   const [dispatchSent, setDispatchSent] = useState(false);
+  const [activeSlide, setActiveSlide] = useState(0);
+  const [isHeroPaused, setIsHeroPaused] = useState(false);
+
+  useEffect(() => {
+    if (isHeroPaused) return undefined;
+    const timer = setInterval(() => {
+      setActiveSlide((prev) => (prev + 1) % HERO_SLIDES.length);
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [isHeroPaused]);
+
+  const handlePrevSlide = () => {
+    setActiveSlide((prev) => (prev - 1 + HERO_SLIDES.length) % HERO_SLIDES.length);
+  };
+
+  const handleNextSlide = () => {
+    setActiveSlide((prev) => (prev + 1) % HERO_SLIDES.length);
+  };
 
   useEffect(() => {
     const fetchFeatured = async () => {
@@ -34,44 +127,115 @@ const Home = () => {
     setDispatchEmail('');
   };
 
+  const currentSlide = HERO_SLIDES[activeSlide];
+
   return (
     <div className="flex flex-col w-full bg-[#FAF9F6]">
-      {/* 1. Hero Section */}
+      {/* 1. Hero Section — 5-Slide Editorial Slider */}
       <section className="relative w-full px-5 lg:px-12 pt-4 pb-14">
-        <div className="relative w-full aspect-[4/5] sm:aspect-[16/10] lg:aspect-[21/9] overflow-hidden bg-[#EFEEEB] border border-[#E5E0D8]">
-          <img
-            src="https://images.unsplash.com/photo-1539533018447-63fcce2678e3?auto=format&fit=crop&w=1800&q=85"
-            alt="Atelier Autumn Winter Edit"
-            onError={handleImageError}
-            className="w-full h-full object-cover object-center transition-transform duration-1000 ease-out hover:scale-[1.02]"
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#1A1A1A]/70 via-[#1A1A1A]/20 to-transparent flex flex-col justify-end p-6 sm:p-10 lg:p-14">
-            <div className="max-w-2xl text-white">
+        <div
+          onMouseEnter={() => setIsHeroPaused(true)}
+          onMouseLeave={() => setIsHeroPaused(false)}
+          className="relative w-full aspect-[4/5] sm:aspect-[16/10] lg:aspect-[21/9] overflow-hidden bg-[#EAE6DF] border border-[#E5E0D8] group"
+        >
+          {/* Slide Stack with Crossfade & Subtle Slow Zoom */}
+          {HERO_SLIDES.map((slide, idx) => {
+            const isActive = idx === activeSlide;
+            return (
+              <div
+                key={slide.id}
+                aria-hidden={!isActive}
+                className={`absolute inset-0 transition-opacity duration-1000 ease-in-out ${
+                  isActive ? 'opacity-100 z-10' : 'opacity-0 z-0 pointer-events-none'
+                }`}
+              >
+                <img
+                  src={slide.image}
+                  alt={slide.alt}
+                  onError={handleImageError}
+                  className={`w-full h-full object-cover object-center bg-[#EAE6DF] transition-transform duration-[5000ms] ease-out ${
+                    isActive ? 'scale-100' : 'scale-105'
+                  }`}
+                />
+                <div className="absolute inset-0 bg-gradient-to-r from-black/70 via-black/40 to-black/20" />
+              </div>
+            );
+          })}
+
+          {/* Editorial Overlay Copy */}
+          <div className="relative z-20 h-full flex flex-col justify-end p-6 sm:p-10 lg:p-14 pr-6 sm:pr-44">
+            <div key={currentSlide.id} className="max-w-2xl text-white">
               <span className="font-caption tracking-[0.2em] uppercase text-[#E9E8E5] block mb-2">
-                Volume 04 — Autumn / Winter
+                {currentSlide.eyebrow}
               </span>
               <h1 className="font-display-lg-mobile lg:font-display-lg mb-3 font-normal">
-                The Autumn <span className="italic">Edit</span>
+                {currentSlide.titlePrefix}{' '}
+                <span className="italic">{currentSlide.titleItalic}</span>
               </h1>
               <p className="font-body-md text-[#E9E8E5] max-w-lg mb-7 font-light">
-                Modern silhouettes cut from heavy Italian virgin wool, structural
-                tailoring, and Grade-A Mongolian cashmere.
+                {currentSlide.subtitle}
               </p>
-              <div className="flex items-center gap-8">
+              <div className="flex flex-wrap items-center gap-6 sm:gap-8">
                 <Link
-                  to="/catalog"
+                  to={currentSlide.primaryCta.to}
                   className="inline-flex items-center gap-2 font-label-lg uppercase tracking-[0.16em] text-white border-b border-white pb-1 hover:opacity-75 transition-opacity"
                 >
-                  <span>Explore Collection</span>
+                  <span>{currentSlide.primaryCta.label}</span>
                   <ArrowRight className="w-4 h-4" strokeWidth={1.35} />
                 </Link>
-                <a
-                  href="#studio-manifesto"
+                <Link
+                  to={currentSlide.secondaryCta.to}
                   className="inline-flex items-center font-label-lg uppercase tracking-[0.16em] text-[#E5E0D8] hover:text-white transition-colors"
                 >
-                  Read Manifesto
-                </a>
+                  {currentSlide.secondaryCta.label}
+                </Link>
               </div>
+            </div>
+          </div>
+
+          {/* Subtle Hover Left / Right Navigation Arrows */}
+          <button
+            type="button"
+            onClick={handlePrevSlide}
+            aria-label="Previous slide"
+            className="hidden sm:flex items-center justify-center absolute left-4 top-1/2 -translate-y-1/2 z-30 w-10 h-10 bg-black/35 hover:bg-black/60 text-white border border-white/25 backdrop-blur-sm opacity-0 group-hover:opacity-100 transition-opacity duration-300"
+          >
+            <ChevronLeft className="w-4 h-4" strokeWidth={1.35} />
+          </button>
+          <button
+            type="button"
+            onClick={handleNextSlide}
+            aria-label="Next slide"
+            className="hidden sm:flex items-center justify-center absolute right-4 top-1/2 -translate-y-1/2 z-30 w-10 h-10 bg-black/35 hover:bg-black/60 text-white border border-white/25 backdrop-blur-sm opacity-0 group-hover:opacity-100 transition-opacity duration-300"
+          >
+            <ChevronRight className="w-4 h-4" strokeWidth={1.35} />
+          </button>
+
+          {/* Bottom-Right Minimalist Counter & Clickable Progress Bars */}
+          <div className="absolute bottom-6 right-6 sm:bottom-10 sm:right-10 lg:bottom-14 lg:right-14 z-30 flex flex-col items-end gap-2.5">
+            <span className="font-caption uppercase tracking-[0.2em] text-white/90 tabular-nums">
+              {String(activeSlide + 1).padStart(2, '0')} /{' '}
+              {String(HERO_SLIDES.length).padStart(2, '0')}
+            </span>
+            <div className="flex items-center gap-2" role="tablist" aria-label="Hero slides">
+              {HERO_SLIDES.map((slide, idx) => {
+                const isActive = idx === activeSlide;
+                return (
+                  <button
+                    key={slide.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={isActive}
+                    aria-label={`Go to slide ${idx + 1}: ${slide.titlePrefix} ${slide.titleItalic}`}
+                    onClick={() => setActiveSlide(idx)}
+                    className={`h-[2px] transition-all duration-500 ${
+                      isActive
+                        ? 'w-8 bg-white'
+                        : 'w-4 bg-white/40 hover:bg-white/75'
+                    }`}
+                  />
+                );
+              })}
             </div>
           </div>
         </div>
@@ -109,13 +273,13 @@ const Home = () => {
           <div className="w-full lg:w-[60%] flex flex-col justify-between group">
             <Link
               to="/catalog?category=Outerwear"
-              className="relative w-full aspect-[3/4] overflow-hidden bg-[#EFEEEB] border border-[#E5E0D8] mb-5 block"
+              className="relative w-full aspect-[3/4] overflow-hidden bg-[#EAE6DF] border border-[#E5E0D8] mb-5 block"
             >
               <img
-                src="https://images.unsplash.com/photo-1591047139829-d91aecb6caea?auto=format&fit=crop&w=1400&q=85"
+                src="https://images.unsplash.com/photo-1539533018447-63fcce2678e3?auto=format&fit=crop&w=1400&q=85"
                 alt="Tailoring and Outerwear"
                 onError={handleImageError}
-                className="w-full h-full object-cover object-top transition-transform duration-700 ease-out group-hover:scale-105"
+                className="w-full h-full object-cover object-center bg-[#EAE6DF] transition-transform duration-700 ease-out group-hover:scale-[1.03]"
               />
               <span className="absolute top-5 left-5 bg-[#FAF9F6]/90 backdrop-blur-sm px-3 py-1 font-caption uppercase tracking-[0.18em] text-[#1A1A1A]">
                 Look 01 — Series A
@@ -150,13 +314,13 @@ const Home = () => {
             <div className="group flex flex-col">
               <Link
                 to="/catalog?department=Women"
-                className="relative w-full aspect-[4/3] overflow-hidden bg-[#EFEEEB] border border-[#E5E0D8] mb-4 block"
+                className="relative w-full aspect-[4/3] overflow-hidden bg-[#EAE6DF] border border-[#E5E0D8] mb-4 block"
               >
                 <img
-                  src="https://images.unsplash.com/photo-1576566588028-4147f3842f27?auto=format&fit=crop&w=1200&q=85"
+                  src="https://images.unsplash.com/photo-1574201635302-388dd92a4c3f?auto=format&fit=crop&w=1200&q=85"
                   alt="The Cashmere Essentials"
                   onError={handleImageError}
-                  className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
+                  className="w-full h-full object-cover object-center bg-[#EAE6DF] transition-transform duration-700 ease-out group-hover:scale-[1.03]"
                 />
                 <span className="absolute bottom-3 right-3 bg-[#FAF9F6]/90 backdrop-blur-sm px-2.5 py-1 font-caption uppercase tracking-[0.16em] text-[#1A1A1A]">
                   100% Grade-A Cashmere
@@ -187,13 +351,13 @@ const Home = () => {
             <div className="group flex flex-col">
               <Link
                 to="/catalog?department=Men"
-                className="relative w-full aspect-[4/3] overflow-hidden bg-[#EFEEEB] border border-[#E5E0D8] mb-4 block"
+                className="relative w-full aspect-[4/3] overflow-hidden bg-[#EAE6DF] border border-[#E5E0D8] mb-4 block"
               >
                 <img
-                  src="https://images.unsplash.com/photo-1594938298603-c8148c4dae35?auto=format&fit=crop&w=1200&q=85"
+                  src="https://images.unsplash.com/photo-1552374196-1ab2a1c593e8?auto=format&fit=crop&w=1200&q=85"
                   alt="Architectural Menswear"
                   onError={handleImageError}
-                  className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
+                  className="w-full h-full object-cover object-center bg-[#EAE6DF] transition-transform duration-700 ease-out group-hover:scale-[1.03]"
                 />
                 <span className="absolute top-3 right-3 bg-[#FAF9F6]/90 backdrop-blur-sm px-2.5 py-1 font-caption uppercase tracking-[0.16em] text-[#1A1A1A]">
                   Architectural Form
@@ -262,6 +426,9 @@ const Home = () => {
           </div>
         )}
       </section>
+
+      {/* Recently Viewed */}
+      <RecentlyViewed />
 
       {/* 5. Inside the Studio: The Milan Workshop */}
       <section
