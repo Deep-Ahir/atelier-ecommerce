@@ -409,6 +409,7 @@ const createProduct = async (req, res, next) => {
       department,
       category,
       isFeatured,
+      showColorSwatch,
       variants,
       colorVariants,
       images,
@@ -503,6 +504,10 @@ const createProduct = async (req, res, next) => {
       department,
       category: category.trim(),
       isFeatured: isFeatured === true || isFeatured === 'true',
+      showColorSwatch:
+        showColorSwatch === undefined
+          ? true
+          : showColorSwatch === true || showColorSwatch === 'true',
       variants: parsedVariants,
       colorVariants: parsedColorVariants,
       image: fallbackPrimaryImage,
@@ -539,6 +544,7 @@ const updateProduct = async (req, res, next) => {
       department,
       category,
       isFeatured,
+      showColorSwatch,
       variants,
       colorVariants,
       images,
@@ -566,6 +572,10 @@ const updateProduct = async (req, res, next) => {
     if (category !== undefined) product.category = category.trim();
     if (isFeatured !== undefined) {
       product.isFeatured = isFeatured === true || isFeatured === 'true';
+    }
+    if (showColorSwatch !== undefined) {
+      product.showColorSwatch =
+        showColorSwatch === true || showColorSwatch === 'true';
     }
 
     const paletteMap = await getPaletteMap();

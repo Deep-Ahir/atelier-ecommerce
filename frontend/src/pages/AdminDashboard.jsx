@@ -118,6 +118,7 @@ const EMPTY_PRODUCT_FORM = {
   description: '',
   compositionAndCare: '',
   isFeatured: false,
+  showColorSwatch: true,
   imageUrl: '',
   existingImages: [],
   colorVariants: [
@@ -888,21 +889,24 @@ const AdminDashboard = () => {
       'Outerwear';
     const defaultColor = paletteColors[0] || { name: 'Obsidian', hex: '#1A1A1A' };
     const defaultSizes = getDefaultSizesForCategory(firstCat);
+    const isAcc = isAccessoryCategory(firstCat);
+    const initialSwatchName = isAcc ? 'Standard' : defaultColor.name;
     setEditingProductId(null);
     setProductForm({
       ...EMPTY_PRODUCT_FORM,
       department: defaultDept,
       category: firstCat,
+      showColorSwatch: !isAcc,
       colorVariants: [
         {
-          colorName: defaultColor.name,
+          colorName: initialSwatchName,
           colorHex: defaultColor.hex,
           images: [],
           pendingUrl: '',
         },
       ],
       variants: defaultSizes.map((size) => ({
-        color: defaultColor.name,
+        color: initialSwatchName,
         colorHex: defaultColor.hex,
         size,
         stock: 5,
@@ -964,6 +968,12 @@ const AdminDashboard = () => {
       ];
     }
 
+    const isSingleGeneric =
+      initialColorVariants.length <= 1 &&
+      ['standard', 'default', ''].includes(
+        String(initialColorVariants[0]?.colorName || '').trim().toLowerCase()
+      );
+
     setEditingProductId(product._id);
     setProductForm({
       title: product.title,
@@ -976,6 +986,10 @@ const AdminDashboard = () => {
       description: product.description,
       compositionAndCare: product.compositionAndCare || '',
       isFeatured: Boolean(product.isFeatured),
+      showColorSwatch:
+        product.showColorSwatch === undefined
+          ? !isSingleGeneric
+          : Boolean(product.showColorSwatch),
       imageUrl: product.images?.[0]?.url || product.image || '',
       existingImages: product.images || [],
       colorVariants: initialColorVariants,
@@ -1221,6 +1235,11 @@ const AdminDashboard = () => {
         return updated;
       }
 
+      const isSingleGallery = (prev.colorVariants || []).length <= 1;
+      updated.showColorSwatch = !(
+        isAccessoryCategory(nextCategory) && isSingleGallery
+      );
+
       const targetSizes = getDefaultSizesForCategory(nextCategory);
       const isAccOrShoe =
         isAccessoryCategory(nextCategory) || isFootwearCategory(nextCategory);
@@ -1294,6 +1313,7 @@ const AdminDashboard = () => {
       return;
     }
 
+    const allowGenericColor = !productForm.showColorSwatch;
     const cleanedColorVariants = (productForm.colorVariants || [])
       .map((cv) => {
         const extraPending = String(cv.pendingUrl || '').trim();
@@ -1303,8 +1323,11 @@ const AdminDashboard = () => {
             ...(extraPending ? [extraPending] : []),
           ].filter(Boolean))
         );
+        const rawName = String(cv.colorName || '').trim();
+        const resolvedName =
+          rawName || (allowGenericColor ? 'Standard' : '');
         return {
-          colorName: String(cv.colorName || '').trim(),
+          colorName: resolvedName,
           colorHex: String(cv.colorHex || '#1A1A1A').trim() || '#1A1A1A',
           images: combinedImgs,
         };
@@ -1312,7 +1335,13 @@ const AdminDashboard = () => {
       .filter((cv) => cv.colorName && cv.images.length > 0);
 
     // Ensure every color variant with images has at least one size/stock row so it is selectable on storefront
-    const syncedVariants = [...(productForm.variants || [])];
+    const fallbackColor = cleanedColorVariants[0]?.colorName || 'Standard';
+    const syncedVariants = (productForm.variants || []).map((v) => ({
+      ...v,
+      color:
+        String(v.color || '').trim() ||
+        (allowGenericColor ? fallbackColor : ''),
+    }));
     const variantColorSet = new Set(
       syncedVariants.map((v) => String(v.color || '').trim().toLowerCase())
     );
@@ -1343,6 +1372,10 @@ const AdminDashboard = () => {
       formData.append('description', productForm.description);
       formData.append('compositionAndCare', productForm.compositionAndCare);
       formData.append('isFeatured', String(productForm.isFeatured));
+      formData.append(
+        'showColorSwatch',
+        String(Boolean(productForm.showColorSwatch))
+      );
       formData.append('variants', JSON.stringify(syncedVariants));
       formData.append('colorVariants', JSON.stringify(cleanedColorVariants));
 
@@ -3079,7 +3112,7 @@ const AdminDashboard = () => {
 
               {/* Color-Variant Multiple Image Galleries */}
               <div>
-                <div className="flex items-center justify-between mb-2">
+                <div className="flex flex-wrap items-center justify-between gap-3 mb-2">
                   <div>
                     <span className="font-caption uppercase tracking-[0.14em] text-[#666666] block">
                       Color-Variant Image Galleries
@@ -3088,21 +3121,48 @@ const AdminDashboard = () => {
                       Upload multiple Cloudinary photos or paste URLs per color swatch
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const usedNames = new Set(
-                        (productForm.colorVariants || []).map((c) =>
-                          String(c.colorName || '').toLowerCase()
-                        )
-                      );
-                      const nextPreset =
-                        paletteColors.find(
-                          (c) => !usedNames.has(c.name.toLowerCase())
-                        ) || { name: 'New Shade', hex: '#1A1A1A' };
-                      setProductForm({
-                        ...productForm,
-                        colorVariants: [
+                  <div className="flex flex-wrap items-center gap-4">
+                    <label className="inline-flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(productForm.showColorSwatch)}
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          setProductForm((prev) => {
+                            const updatedColors = (prev.colorVariants || []).map(
+                              (cv) => ({
+                                ...cv,
+                                colorName: checked
+                                  ? cv.colorName
+                                  : cv.colorName || 'Standard',
+                              })
+                            );
+                            return {
+                              ...prev,
+                              showColorSwatch: checked,
+                              colorVariants: updatedColors,
+                            };
+                          });
+                        }}
+                        className="accent-[#1A1A1A] w-4 h-4"
+                      />
+                      <span className="font-caption uppercase tracking-[0.12em] text-[#1A1A1A]">
+                        Show Color Swatch on Storefront
+                      </span>
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const usedNames = new Set(
+                          (productForm.colorVariants || []).map((c) =>
+                            String(c.colorName || '').toLowerCase()
+                          )
+                        );
+                        const nextPreset =
+                          paletteColors.find(
+                            (c) => !usedNames.has(c.name.toLowerCase())
+                          ) || { name: 'New Shade', hex: '#1A1A1A' };
+                        const nextGalleries = [
                           ...(productForm.colorVariants || []),
                           {
                             colorName: nextPreset.name,
@@ -3110,13 +3170,21 @@ const AdminDashboard = () => {
                             images: [],
                             pendingUrl: '',
                           },
-                        ],
-                      });
-                    }}
-                    className="font-caption uppercase tracking-[0.14em] text-[#1A1A1A] underline shrink-0"
-                  >
-                    + Add Color Gallery
-                  </button>
+                        ];
+                        setProductForm({
+                          ...productForm,
+                          showColorSwatch:
+                            nextGalleries.length > 1
+                              ? true
+                              : productForm.showColorSwatch,
+                          colorVariants: nextGalleries,
+                        });
+                      }}
+                      className="font-caption uppercase tracking-[0.14em] text-[#1A1A1A] underline shrink-0"
+                    >
+                      + Add Color Gallery
+                    </button>
+                  </div>
                 </div>
 
                 <div className="space-y-4">
@@ -3184,7 +3252,9 @@ const AdminDashboard = () => {
                       <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
                         <div className="sm:col-span-6">
                           <label className="font-caption uppercase tracking-[0.12em] text-[#666666] block mb-1">
-                            Color Name
+                            {productForm.showColorSwatch
+                              ? 'Color Name'
+                              : 'Color Name (Optional)'}
                           </label>
                           <input
                             type="text"
@@ -3200,7 +3270,11 @@ const AdminDashboard = () => {
                                 colorVariants: next,
                               });
                             }}
-                            placeholder="e.g. Midnight Blue"
+                            placeholder={
+                              productForm.showColorSwatch
+                                ? 'e.g. Midnight Blue'
+                                : 'Optional — defaults to Standard'
+                            }
                             className="w-full bg-[#FFFFFF] border border-[#E5E0D8] px-2.5 py-1.5 font-body-md text-xs focus:border-[#1A1A1A] focus:outline-none"
                           />
                         </div>

@@ -76,6 +76,18 @@ export const getProductColorOptions = (product) => {
   return Array.from(map.values());
 };
 
+export const shouldShowColorSwatches = (product) => {
+  const colors = getProductColorOptions(product);
+  if (colors.length > 1) return true;
+  if (colors.length === 0) return false;
+  if (product?.showColorSwatch === false) return false;
+  const singleName = String(colors[0]?.color || '').trim().toLowerCase();
+  if (!singleName || singleName === 'standard' || singleName === 'default') {
+    return false;
+  }
+  return true;
+};
+
 export const getColorGalleryImages = (product, colorName, colorHex = '') => {
   if (!product) return [];
   const targetName = String(colorName || '').trim().toLowerCase();

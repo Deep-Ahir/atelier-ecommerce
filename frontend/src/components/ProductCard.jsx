@@ -8,6 +8,7 @@ import {
   getTotalStock,
   handleImageError,
   PLACEHOLDER_IMAGE_URL,
+  shouldShowColorSwatches,
 } from '../utils/format';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
@@ -18,6 +19,7 @@ const ProductCard = ({ product, badgeLabel }) => {
   const navigate = useNavigate();
 
   const colors = getProductColorOptions(product);
+  const showSwatches = shouldShowColorSwatches(product);
   const [selectedColor, setSelectedColor] = useState(colors[0]?.color || '');
   const [hoveredColor, setHoveredColor] = useState('');
   const totalStock = getTotalStock(product.variants);
@@ -162,9 +164,11 @@ const ProductCard = ({ product, badgeLabel }) => {
 
         <div className="flex items-center justify-between gap-2">
           <span className="font-caption uppercase tracking-[0.12em] text-[#666666] truncate">
-            {hoveredColor || activeColorName || product.department || product.category} • {product.category}
+            {showSwatches
+              ? `${hoveredColor || activeColorName || product.department || product.category} • ${product.category}`
+              : `${product.department ? `${product.department} • ` : ''}${product.category}`}
           </span>
-          {colors.length > 0 && (
+          {showSwatches && (
             <div className="flex items-center gap-1.5 shrink-0">
               {colors.map((c) => {
                 const isSelected = activeColorName === c.color;

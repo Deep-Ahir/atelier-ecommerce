@@ -19,6 +19,7 @@ import {
   getProductSizes,
   handleImageError,
   PLACEHOLDER_IMAGE_URL,
+  shouldShowColorSwatches,
 } from '../utils/format';
 import {
   calculateDeliveryEstimate,
@@ -167,6 +168,10 @@ const ProductDetail = () => {
 
   const colors = useMemo(
     () => getProductColorOptions(product),
+    [product]
+  );
+  const showSwatches = useMemo(
+    () => shouldShowColorSwatches(product),
     [product]
   );
 
@@ -476,47 +481,49 @@ const ProductDetail = () => {
             </p>
 
             {/* Color Selection */}
-            <div className="flex flex-col gap-3 border-t border-[#E5E0D8] pt-6">
-              <div className="flex items-center justify-between font-label-lg tracking-[0.14em] uppercase">
-                <span className="text-[#1A1A1A]">
-                  Color:{' '}
-                  <span className="text-[#666666] font-normal">
-                    {hoveredColor || selectedColor}
+            {showSwatches && (
+              <div className="flex flex-col gap-3 border-t border-[#E5E0D8] pt-6">
+                <div className="flex items-center justify-between font-label-lg tracking-[0.14em] uppercase">
+                  <span className="text-[#1A1A1A]">
+                    Color:{' '}
+                    <span className="text-[#666666] font-normal">
+                      {hoveredColor || selectedColor}
+                    </span>
                   </span>
-                </span>
-                <span className="font-caption text-[#666666] tracking-[0.14em]">
-                  {colors.length} Archive {colors.length === 1 ? 'Hue' : 'Hues'}
-                </span>
+                  <span className="font-caption text-[#666666] tracking-[0.14em]">
+                    {colors.length} Archive {colors.length === 1 ? 'Hue' : 'Hues'}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-3">
+                  {colors.map((c) => {
+                    const active =
+                      c.color.toLowerCase() ===
+                      String(selectedColor || '').toLowerCase();
+                    return (
+                      <button
+                        key={c.color}
+                        type="button"
+                        onClick={() => handleColorSelect(c)}
+                        onMouseEnter={() => setHoveredColor(c.color)}
+                        onMouseLeave={() => setHoveredColor('')}
+                        title={c.color}
+                        aria-label={`Color ${c.color}`}
+                        className={`group/swatch relative w-8 h-8 rounded-full p-0.5 transition-all outline-none ${
+                          active
+                            ? 'ring-1 ring-[#1A1A1A] ring-offset-2 ring-offset-[#FAF9F6]'
+                            : 'hover:ring-1 hover:ring-[#747878] ring-offset-2 ring-offset-[#FAF9F6]'
+                        }`}
+                      >
+                        <span
+                          className="block w-full h-full rounded-full border border-[#B8B4AC]"
+                          style={{ backgroundColor: c.colorHex }}
+                        />
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-              <div className="flex flex-wrap items-center gap-3">
-                {colors.map((c) => {
-                  const active =
-                    c.color.toLowerCase() ===
-                    String(selectedColor || '').toLowerCase();
-                  return (
-                    <button
-                      key={c.color}
-                      type="button"
-                      onClick={() => handleColorSelect(c)}
-                      onMouseEnter={() => setHoveredColor(c.color)}
-                      onMouseLeave={() => setHoveredColor('')}
-                      title={c.color}
-                      aria-label={`Color ${c.color}`}
-                      className={`group/swatch relative w-8 h-8 rounded-full p-0.5 transition-all outline-none ${
-                        active
-                          ? 'ring-1 ring-[#1A1A1A] ring-offset-2 ring-offset-[#FAF9F6]'
-                          : 'hover:ring-1 hover:ring-[#747878] ring-offset-2 ring-offset-[#FAF9F6]'
-                      }`}
-                    >
-                      <span
-                        className="block w-full h-full rounded-full border border-[#B8B4AC]"
-                        style={{ backgroundColor: c.colorHex }}
-                      />
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+            )}
 
             {/* Size Selection */}
             <div className="flex flex-col gap-3 border-t border-[#E5E0D8] pt-6">
@@ -524,14 +531,16 @@ const ProductDetail = () => {
                 <span className="font-label-lg uppercase tracking-[0.14em] text-[#1A1A1A]">
                   Select Size
                 </span>
-                <button
-                  type="button"
-                  onClick={() => setSizeGuideOpen(true)}
-                  className="inline-flex items-center gap-1.5 font-caption uppercase tracking-[0.14em] text-[#1A1A1A] underline underline-offset-4 hover:opacity-60"
-                >
-                  <Ruler className="w-3.5 h-3.5" strokeWidth={1.35} />
-                  Size Guide &amp; Fit Assistance
-                </button>
+                {!isSingleOneSize && (
+                  <button
+                    type="button"
+                    onClick={() => setSizeGuideOpen(true)}
+                    className="inline-flex items-center gap-1.5 font-caption uppercase tracking-[0.14em] text-[#1A1A1A] underline underline-offset-4 hover:opacity-60"
+                  >
+                    <Ruler className="w-3.5 h-3.5" strokeWidth={1.35} />
+                    Size Guide &amp; Fit Assistance
+                  </button>
+                )}
               </div>
 
               <div
@@ -573,8 +582,12 @@ const ProductDetail = () => {
               <p className="font-caption uppercase tracking-[0.12em] text-[#666666]">
                 {activeVariantStock > 0
                   ? activeVariantStock <= 4
-                    ? `Limited Archive Availability — Only ${activeVariantStock} left in ${selectedColor} (${selectedSize})`
-                    : `In Stock — ${activeVariantStock} pieces available in ${selectedColor} (${selectedSize})`
+                    ? `Limited Archive Availability — Only ${activeVariantStock} left${
+                        showSwatches && selectedColor ? ` in ${selectedColor}` : ''
+                      } (${selectedSize})`
+                    : `In Stock — ${activeVariantStock} pieces available${
+                        showSwatches && selectedColor ? ` in ${selectedColor}` : ''
+                      } (${selectedSize})`
                   : 'Select an available size above'}
               </p>
             </div>
@@ -1072,9 +1085,11 @@ const ProductDetail = () => {
       <RecentlyViewed excludeProductId={product._id} refreshKey={product._id} />
 
       <SizeGuideModal
-        isOpen={sizeGuideOpen}
+        isOpen={sizeGuideOpen && !isSingleOneSize}
         onClose={() => setSizeGuideOpen(false)}
         productTitle={product.title}
+        productCategory={product.category}
+        productSizes={productSizes}
       />
     </div>
   );

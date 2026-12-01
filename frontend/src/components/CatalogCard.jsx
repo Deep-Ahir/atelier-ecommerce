@@ -8,6 +8,7 @@ import {
   getTotalStock,
   handleImageError,
   PLACEHOLDER_IMAGE_URL,
+  shouldShowColorSwatches,
 } from '../utils/format';
 import { useAuth } from '../context/AuthContext';
 
@@ -38,6 +39,7 @@ const CatalogCard = ({ product }) => {
   const navigate = useNavigate();
 
   const colors = getProductColorOptions(product);
+  const showSwatches = shouldShowColorSwatches(product);
   const [selectedColor, setSelectedColor] = useState(colors[0]?.color || '');
   const [hoveredColor, setHoveredColor] = useState('');
 
@@ -172,7 +174,7 @@ const CatalogCard = ({ product }) => {
             {formatINR(product.price)}
           </span>
 
-          {colors.length > 0 && (
+          {showSwatches && (
             <div className="flex items-center gap-1.5 shrink-0">
               {colors.slice(0, 5).map((c) => {
                 const isSelected =
