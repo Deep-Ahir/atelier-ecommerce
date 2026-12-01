@@ -6,6 +6,7 @@ import {
   Download,
   Edit3,
   FolderKanban,
+  Image as ImageIcon,
   LayoutGrid,
   LogOut,
   Plus,
@@ -109,6 +110,26 @@ const AdminDashboard = () => {
   const [bulkVariantStock, setBulkVariantStock] = useState(5);
   const [formError, setFormError] = useState('');
 
+  // Hero Slides Manager State
+  const [heroSlides, setHeroSlides] = useState([]);
+  const [heroModalOpen, setHeroModalOpen] = useState(false);
+  const [editingHeroId, setEditingHeroId] = useState(null);
+  const [heroForm, setHeroForm] = useState({
+    eyebrow: 'EXPLORE',
+    title: '',
+    subtitle: '',
+    imageUrl: '',
+    linkUrl: '/catalog',
+    order: 1,
+    isActive: true,
+  });
+  const [heroFile, setHeroFile] = useState(null);
+  const [heroFilePreview, setHeroFilePreview] = useState('');
+  const [savingHero, setSavingHero] = useState(false);
+  const [heroError, setHeroError] = useState('');
+  const [togglingHeroId, setTogglingHeroId] = useState('');
+  const [deletingHeroId, setDeletingHeroId] = useState('');
+
   const playOrderChime = () => {
     try {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -151,17 +172,19 @@ const AdminDashboard = () => {
   const fetchData = async () => {
     setLoading(true);
     try {
-      const [prodRes, ordRes, catRes, colRes] = await Promise.all([
+      const [prodRes, ordRes, catRes, colRes, heroRes] = await Promise.all([
         api.get('/products'),
         api.get('/orders'),
         api.get('/categories'),
         api.get('/colors'),
+        api.get('/hero-slides/admin'),
       ]);
       const fetchedOrders = ordRes.data.orders || [];
       setProducts(prodRes.data.products || []);
       setOrders(fetchedOrders);
       setCategories(catRes.data.categories || []);
       setPaletteColors(colRes.data.colors || []);
+      setHeroSlides(heroRes.data.slides || []);
 
       if (!hasSeededOrdersRef.current) {
         seenOrderIdsRef.current = new Set(
@@ -1042,6 +1065,155 @@ const AdminDashboard = () => {
     }
   };
 
+  const heroLinkPresets = useMemo(() => {
+    const base = [
+      { label: 'All Catalog (/catalog)', value: '/catalog' },
+      { label: 'Men Department (/catalog?gender=Men)', value: '/catalog?gender=Men' },
+      { label: 'Women Department (/catalog?gender=Women)', value: '/catalog?gender=Women' },
+      { label: 'Newest Arrivals (/catalog?sort=newest)', value: '/catalog?sort=newest' },
+    ];
+    const catLinks = categories.map((c) => ({
+      label: `${c.parentDepartment} — ${c.name}`,
+      value: `/catalog?gender=${c.parentDepartment}&category=${encodeURIComponent(
+        c.name
+      )}`,
+    }));
+    return [...base, ...catLinks];
+  }, [categories]);
+
+  const openCreateHeroModal = () => {
+    const nextOrder =
+      heroSlides.length > 0
+        ? Math.max(...heroSlides.map((s) => Number(s.order) || 0)) + 1
+        : 1;
+    setEditingHeroId(null);
+    setHeroForm({
+      eyebrow: 'EXPLORE',
+      title: '',
+      subtitle: '',
+      imageUrl: '',
+      linkUrl: '/catalog',
+      order: nextOrder,
+      isActive: true,
+    });
+    setHeroFile(null);
+    setHeroFilePreview('');
+    setHeroError('');
+    setHeroModalOpen(true);
+  };
+
+  const openEditHeroModal = (slide) => {
+    setEditingHeroId(slide._id);
+    setHeroForm({
+      eyebrow: slide.eyebrow || 'EXPLORE',
+      title: slide.title || '',
+      subtitle: slide.subtitle || '',
+      imageUrl: slide.imageUrl || '',
+      linkUrl: slide.linkUrl || '/catalog',
+      order: slide.order ?? 0,
+      isActive: slide.isActive !== false,
+    });
+    setHeroFile(null);
+    setHeroFilePreview('');
+    setHeroError('');
+    setHeroModalOpen(true);
+  };
+
+  const handleSaveHeroSlide = async (e) => {
+    e.preventDefault();
+    setHeroError('');
+    if (!heroForm.title.trim()) {
+      setHeroError('Headline title is required.');
+      return;
+    }
+    if (!heroFile && !heroForm.imageUrl.trim()) {
+      setHeroError('Please upload a banner image or provide an image URL.');
+      return;
+    }
+
+    setSavingHero(true);
+    try {
+      const formData = new FormData();
+      formData.append('eyebrow', heroForm.eyebrow.trim() || 'EXPLORE');
+      formData.append('title', heroForm.title.trim());
+      formData.append('subtitle', heroForm.subtitle.trim());
+      formData.append('linkUrl', heroForm.linkUrl.trim() || '/catalog');
+      formData.append('order', String(Number(heroForm.order) || 0));
+      formData.append('isActive', String(Boolean(heroForm.isActive)));
+      if (heroFile) {
+        formData.append('image', heroFile);
+      } else {
+        formData.append('imageUrl', heroForm.imageUrl.trim());
+      }
+
+      if (editingHeroId) {
+        const { data } = await api.put(`/hero-slides/${editingHeroId}`, formData);
+        setHeroSlides((prev) =>
+          prev
+            .map((s) => (s._id === editingHeroId ? data.slide : s))
+            .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+        );
+        showToast(`Updated hero slide "${data.slide.title}".`);
+      } else {
+        const { data } = await api.post('/hero-slides', formData);
+        setHeroSlides((prev) =>
+          [...prev, data.slide].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+        );
+        showToast(`Added hero slide "${data.slide.title}".`);
+      }
+      setHeroModalOpen(false);
+    } catch (err) {
+      setHeroError(
+        err.response?.data?.message || 'Unable to save hero slide.'
+      );
+    } finally {
+      setSavingHero(false);
+    }
+  };
+
+  const handleToggleHeroActive = async (slide) => {
+    setTogglingHeroId(slide._id);
+    try {
+      const { data } = await api.put(`/hero-slides/${slide._id}`, {
+        isActive: !slide.isActive,
+      });
+      setHeroSlides((prev) =>
+        prev.map((s) => (s._id === slide._id ? data.slide : s))
+      );
+      showToast(
+        `"${data.slide.title}" is now ${
+          data.slide.isActive ? 'active on storefront' : 'hidden'
+        }.`
+      );
+    } catch (err) {
+      showToast(
+        err.response?.data?.message || 'Unable to update slide visibility.',
+        'error'
+      );
+    } finally {
+      setTogglingHeroId('');
+    }
+  };
+
+  const handleDeleteHeroSlide = async (slide) => {
+    if (!window.confirm(`Delete hero slide "${slide.title}"?`)) {
+      return;
+    }
+    setDeletingHeroId(slide._id);
+    try {
+      await api.delete(`/hero-slides/${slide._id}`);
+      setHeroSlides((prev) => prev.filter((s) => s._id !== slide._id));
+      showToast(`Deleted hero slide "${slide.title}".`);
+    } catch (err) {
+      showToast(
+        err.response?.data?.message || 'Unable to delete hero slide.',
+        'error'
+      );
+    } finally {
+      setDeletingHeroId('');
+    }
+  };
+
   const handleExportCsv = () => {
     const rows = [
       ['OrderID', 'Client', 'City', 'Payment', 'Status', 'AmountINR', 'Date'],
@@ -1090,6 +1262,7 @@ const AdminDashboard = () => {
                 { id: 'overview', label: 'Overview', icon: LayoutGrid },
                 { id: 'products', label: 'Products', icon: Shirt },
                 { id: 'categories', label: 'Categories & Colors', icon: FolderKanban },
+                { id: 'hero', label: 'Hero Slides', icon: ImageIcon },
                 { id: 'orders', label: 'Orders', icon: ReceiptText },
               ].map((tab) => {
                 const Icon = tab.icon;
@@ -1933,6 +2106,113 @@ const AdminDashboard = () => {
                 ))}
               </div>
             </div>
+          </section>
+        )}
+
+        {/* HERO SLIDES MANAGER TAB */}
+        {activeTab === 'hero' && (
+          <section className="my-8 bg-[#FFFFFF] border border-[#E5E0D8]">
+            <div className="p-6 border-b border-[#E5E0D8] flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <span className="font-caption uppercase tracking-[0.18em] text-[#666666] block mb-1">
+                  Editorial Banner Showcase
+                </span>
+                <h2 className="font-headline-sm text-[#1A1A1A]">
+                  Homepage Hero Slides ({heroSlides.length})
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={openCreateHeroModal}
+                className="bg-[#1A1A1A] text-white font-caption uppercase tracking-[0.16em] px-4 py-2.5 hover:bg-[#333333] transition-colors"
+              >
+                + Add Slide
+              </button>
+            </div>
+
+            {heroSlides.length === 0 ? (
+              <div className="p-12 text-center font-body-md text-[#666666]">
+                No hero slides configured yet. Click &ldquo;+ Add Slide&rdquo; to
+                create an editorial banner.
+              </div>
+            ) : (
+              <div className="divide-y divide-[#E5E0D8]">
+                {heroSlides.map((slide) => (
+                  <div
+                    key={slide._id}
+                    className="p-6 flex flex-col md:flex-row md:items-center gap-6 hover:bg-[#FAF9F6]/70 transition-colors"
+                  >
+                    <div className="relative w-full md:w-64 aspect-[21/9] bg-[#EAE6DF] border border-[#E5E0D8] overflow-hidden shrink-0">
+                      <img
+                        src={slide.imageUrl}
+                        alt={slide.title}
+                        onError={handleImageError}
+                        className="w-full h-full object-cover object-center"
+                      />
+                      <span className="absolute top-2 left-2 bg-[#1A1A1A] text-[#FAF9F6] px-2 py-0.5 font-caption text-[10px] uppercase tracking-[0.14em] tabular-nums">
+                        Order #{slide.order ?? 0}
+                      </span>
+                    </div>
+
+                    <div className="flex-1 min-w-0 space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <span className="font-caption uppercase tracking-[0.18em] text-[#666666]">
+                          {slide.eyebrow || 'EXPLORE'}
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 border font-caption uppercase tracking-[0.12em] text-[10px] ${
+                            slide.isActive
+                              ? 'border-[#2F4F3E]/35 bg-[#EEF4F0] text-[#1E3F2B]'
+                              : 'border-[#E5E0D8] bg-[#EFEEEB] text-[#666666]'
+                          }`}
+                        >
+                          {slide.isActive ? 'Active' : 'Hidden'}
+                        </span>
+                      </div>
+                      <h3 className="font-headline-sm text-[#1A1A1A] uppercase tracking-tight">
+                        {slide.title}
+                      </h3>
+                      {slide.subtitle && (
+                        <p className="font-caption uppercase tracking-[0.14em] text-[#444748]">
+                          {slide.subtitle}
+                        </p>
+                      )}
+                      <p className="font-caption text-[#666666] truncate">
+                        Target: <span className="text-[#1A1A1A]">{slide.linkUrl}</span>
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                      <button
+                        type="button"
+                        disabled={togglingHeroId === slide._id}
+                        onClick={() => handleToggleHeroActive(slide)}
+                        className="px-3 py-1.5 border border-[#E5E0D8] hover:border-[#1A1A1A] bg-[#FAF9F6] font-caption uppercase tracking-[0.14em] text-[#1A1A1A] transition-colors disabled:opacity-50"
+                      >
+                        {slide.isActive ? 'Hide' : 'Activate'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openEditHeroModal(slide)}
+                        className="px-3 py-1.5 border border-[#1A1A1A] bg-[#FFFFFF] hover:bg-[#1A1A1A] hover:text-white font-caption uppercase tracking-[0.14em] text-[#1A1A1A] transition-colors inline-flex items-center gap-1.5"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" strokeWidth={1.35} />
+                        <span>Edit</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={deletingHeroId === slide._id}
+                        onClick={() => handleDeleteHeroSlide(slide)}
+                        className="p-2 text-[#666666] hover:text-[#BA1A1A] transition-colors disabled:opacity-50"
+                        title={`Delete ${slide.title}`}
+                      >
+                        <Trash2 className="w-4 h-4" strokeWidth={1.35} />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </section>
         )}
 
@@ -2855,6 +3135,240 @@ const AdminDashboard = () => {
                   : editingProductId
                     ? 'Save Changes'
                     : 'Publish to Archive'}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Add / Edit Hero Slide Modal */}
+      {heroModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto">
+          <div
+            onClick={() => !savingHero && setHeroModalOpen(false)}
+            className="fixed inset-0 bg-[#1A1A1A]/30 backdrop-blur-[1px]"
+          />
+          <div className="relative z-10 w-full max-w-2xl bg-[#FFFFFF] border border-[#E5E0D8] p-8 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-start justify-between pb-4 border-b border-[#E5E0D8] mb-6">
+              <div>
+                <span className="font-caption uppercase tracking-[0.18em] text-[#666666] block mb-1">
+                  Editorial Banner Registry
+                </span>
+                <h2 className="font-headline-sm text-[#1A1A1A]">
+                  {editingHeroId ? 'Edit Hero Slide' : 'Add New Hero Slide'}
+                </h2>
+              </div>
+              <button
+                type="button"
+                disabled={savingHero}
+                onClick={() => setHeroModalOpen(false)}
+                className="text-[#1A1A1A] hover:opacity-60 p-1"
+              >
+                <X className="w-5 h-5" strokeWidth={1.35} />
+              </button>
+            </div>
+
+            {heroError && (
+              <div className="mb-5 border border-[#BA1A1A] bg-[#FFDAD6]/40 px-4 py-3 font-body-md text-[#93000A]">
+                {heroError}
+              </div>
+            )}
+
+            <form onSubmit={handleSaveHeroSlide} className="space-y-5">
+              {/* Live Banner Preview */}
+              {(heroFilePreview || heroForm.imageUrl) && (
+                <div className="relative w-full aspect-[21/9] bg-[#EAE6DF] border border-[#E5E0D8] overflow-hidden">
+                  <img
+                    src={heroFilePreview || heroForm.imageUrl}
+                    alt="Hero Slide Live Preview"
+                    onError={handleImageError}
+                    className="w-full h-full object-cover object-center"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-b from-black/50 via-black/25 to-black/75 flex flex-col justify-between p-4 text-white">
+                    <div>
+                      <span className="font-caption uppercase tracking-[0.2em] text-[10px] text-white/90 block">
+                        {heroForm.eyebrow || 'EXPLORE'}
+                      </span>
+                      <p className="font-serif text-xl sm:text-2xl tracking-tight uppercase">
+                        {heroForm.title || 'HEADLINE'}
+                      </p>
+                    </div>
+                    {heroForm.subtitle && (
+                      <p className="font-caption uppercase tracking-[0.18em] text-[10px] text-white/90 text-center">
+                        {heroForm.subtitle}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Image Upload OR Image URL */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-[#FAF9F6] border border-[#E5E0D8] p-4">
+                <div>
+                  <label className="font-caption uppercase tracking-[0.14em] text-[#666666] block mb-1.5">
+                    Upload Banner (Cloudinary)
+                  </label>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0] || null;
+                      setHeroFile(f);
+                      setHeroFilePreview(f ? URL.createObjectURL(f) : '');
+                    }}
+                    className="w-full text-xs text-[#666666]"
+                  />
+                </div>
+                <div>
+                  <label className="font-caption uppercase tracking-[0.14em] text-[#666666] block mb-1">
+                    Or Paste Image URL
+                  </label>
+                  <input
+                    type="url"
+                    value={heroForm.imageUrl}
+                    onChange={(e) => {
+                      setHeroFile(null);
+                      setHeroFilePreview('');
+                      setHeroForm({ ...heroForm, imageUrl: e.target.value });
+                    }}
+                    placeholder="https://images.unsplash.com/..."
+                    className="w-full bg-transparent border-b border-[#E5E0D8] focus:border-[#1A1A1A] py-1.5 font-body-md text-xs focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                <div>
+                  <label className="font-caption uppercase tracking-[0.14em] text-[#666666] block mb-1">
+                    Eyebrow Text
+                  </label>
+                  <input
+                    type="text"
+                    value={heroForm.eyebrow}
+                    onChange={(e) =>
+                      setHeroForm({ ...heroForm, eyebrow: e.target.value })
+                    }
+                    placeholder="EXPLORE"
+                    className="w-full bg-transparent border-b border-[#E5E0D8] focus:border-[#1A1A1A] py-2 font-body-md focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="font-caption uppercase tracking-[0.14em] text-[#666666] block mb-1">
+                    Headline Title
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={heroForm.title}
+                    onChange={(e) =>
+                      setHeroForm({ ...heroForm, title: e.target.value })
+                    }
+                    placeholder="SHIRTS"
+                    className="w-full bg-transparent border-b border-[#E5E0D8] focus:border-[#1A1A1A] py-2 font-body-md focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="font-caption uppercase tracking-[0.14em] text-[#666666] block mb-1">
+                  Bottom Style Tagline
+                </label>
+                <input
+                  type="text"
+                  value={heroForm.subtitle}
+                  onChange={(e) =>
+                    setHeroForm({ ...heroForm, subtitle: e.target.value })
+                  }
+                  placeholder="LINEN | PRINTED | EMBROIDERED"
+                  className="w-full bg-transparent border-b border-[#E5E0D8] focus:border-[#1A1A1A] py-2 font-body-md focus:outline-none"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                <div>
+                  <label className="font-caption uppercase tracking-[0.14em] text-[#666666] block mb-1">
+                    Category Preset
+                  </label>
+                  <select
+                    value={
+                      heroLinkPresets.some((p) => p.value === heroForm.linkUrl)
+                        ? heroForm.linkUrl
+                        : '__custom__'
+                    }
+                    onChange={(e) => {
+                      if (e.target.value !== '__custom__') {
+                        setHeroForm({ ...heroForm, linkUrl: e.target.value });
+                      }
+                    }}
+                    className="w-full bg-transparent border-b border-[#E5E0D8] focus:border-[#1A1A1A] py-2 font-body-md focus:outline-none"
+                  >
+                    {heroLinkPresets.map((preset) => (
+                      <option key={preset.value} value={preset.value}>
+                        {preset.label}
+                      </option>
+                    ))}
+                    <option value="__custom__">Custom URL</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="font-caption uppercase tracking-[0.14em] text-[#666666] block mb-1">
+                    Target Link URL
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={heroForm.linkUrl}
+                    onChange={(e) =>
+                      setHeroForm({ ...heroForm, linkUrl: e.target.value })
+                    }
+                    placeholder="/catalog?category=Shirts"
+                    className="w-full bg-transparent border-b border-[#E5E0D8] focus:border-[#1A1A1A] py-2 font-body-md focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 items-center">
+                <div>
+                  <label className="font-caption uppercase tracking-[0.14em] text-[#666666] block mb-1">
+                    Display Order
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={heroForm.order}
+                    onChange={(e) =>
+                      setHeroForm({ ...heroForm, order: e.target.value })
+                    }
+                    className="w-full bg-transparent border-b border-[#E5E0D8] focus:border-[#1A1A1A] py-2 font-body-md focus:outline-none tabular-nums"
+                  />
+                </div>
+
+                <label className="flex items-center gap-2.5 cursor-pointer pt-4">
+                  <input
+                    type="checkbox"
+                    checked={heroForm.isActive}
+                    onChange={(e) =>
+                      setHeroForm({ ...heroForm, isActive: e.target.checked })
+                    }
+                    className="w-4 h-4 accent-[#1A1A1A]"
+                  />
+                  <span className="font-caption uppercase tracking-[0.14em] text-[#1A1A1A]">
+                    Active on Storefront
+                  </span>
+                </label>
+              </div>
+
+              <button
+                type="submit"
+                disabled={savingHero}
+                className="w-full bg-[#1A1A1A] text-white font-label-lg uppercase tracking-[0.16em] py-4 hover:bg-[#333333] transition-colors disabled:bg-[#747878]"
+              >
+                {savingHero
+                  ? 'Saving Slide...'
+                  : editingHeroId
+                  ? 'Save Hero Slide'
+                  : 'Create Hero Slide'}
               </button>
             </form>
           </div>

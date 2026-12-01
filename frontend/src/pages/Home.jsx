@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import React, { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
   ArrowUpRight,
@@ -12,96 +12,126 @@ import ProductCard from '../components/ProductCard';
 import RecentlyViewed from '../components/RecentlyViewed';
 import { handleImageError } from '../utils/format';
 
-const HERO_SLIDES = [
+const DEFAULT_HERO_SLIDES = [
   {
-    id: 'signature-edit',
-    eyebrow: 'VOLUME 01 — CURATED ARCHIVE',
-    titlePrefix: 'The Signature',
-    titleItalic: 'Edit',
-    subtitle:
-      'Timeless silhouettes cut from fine Italian virgin wool, crisp organic cotton, and architectural tailoring for every season.',
-    primaryCta: { label: 'EXPLORE COLLECTION', to: '/catalog' },
-    secondaryCta: { label: 'READ MANIFESTO', to: '/provenance/traceability' },
-    image:
+    _id: 'default-tshirts',
+    eyebrow: 'EXPLORE',
+    title: 'T-SHIRTS',
+    subtitle: 'OVERSIZED | RELAXED | FITTED',
+    imageUrl:
       'https://images.unsplash.com/photo-1539109136881-3be0616acf4b?auto=format&fit=crop&w=2000&q=85',
-    alt: 'The Signature Edit — Atelier Curated Archive',
+    linkUrl: '/catalog?category=Shirts',
   },
   {
-    id: 'architectural-tailoring',
-    eyebrow: 'MENSWEAR — REFINED ESSENTIALS',
-    titlePrefix: 'Architectural',
-    titleItalic: 'Tailoring',
-    subtitle:
-      'Elevated everyday staples crafted for effortless poise—from structured overshirts to relaxed pleated trousers.',
-    primaryCta: { label: 'EXPLORE MEN', to: '/catalog?department=Men' },
-    secondaryCta: { label: 'NEW ARRIVALS', to: '/catalog?sort=newest' },
-    image:
+    _id: 'default-shirts',
+    eyebrow: 'EXPLORE',
+    title: 'SHIRTS',
+    subtitle: 'LINEN | STRUCTURED | TAILORED',
+    imageUrl:
       'https://images.unsplash.com/photo-1617137968427-85924c800a22?auto=format&fit=crop&w=2000&q=85',
-    alt: 'Architectural Tailoring — Menswear Refined Essentials',
+    linkUrl: '/catalog?gender=Men&category=Shirts',
   },
   {
-    id: 'pure-materiality',
-    eyebrow: 'WOMENSWEAR — FLUID FORMS',
-    titlePrefix: 'Pure',
-    titleItalic: 'Materiality',
-    subtitle:
-      'Understated drapery, Grade-A cashmere knitwear, and enduring pieces woven by heritage mills.',
-    primaryCta: { label: 'EXPLORE WOMEN', to: '/catalog?department=Women' },
-    secondaryCta: { label: 'HERITAGE MILLS', to: '/provenance/heritage-mills' },
-    image:
+    _id: 'default-bottoms',
+    eyebrow: 'EXPLORE',
+    title: 'BOTTOMS',
+    subtitle: 'PLEATED | WIDE-LEG | VIRGIN WOOL',
+    imageUrl:
       'https://images.unsplash.com/photo-1490481651871-ab68de25d43d?auto=format&fit=crop&w=2000&q=85',
-    alt: 'Pure Materiality — Womenswear Fluid Forms',
+    linkUrl: '/catalog?category=Trousers',
   },
   {
-    id: 'tactile-craftsmanship',
-    eyebrow: 'ARTISANAL TEXTILES — BIELLA & PRATO',
-    titlePrefix: 'Tactile',
-    titleItalic: 'Craftsmanship',
-    subtitle:
-      'Natural breathable weaves, raw silk blends, and meticulous hand-finished seams built for longevity.',
-    primaryCta: { label: 'DISCOVER NEW ARRIVALS', to: '/catalog?sort=newest' },
-    secondaryCta: { label: 'TRACEABILITY', to: '/provenance/traceability' },
-    image:
+    _id: 'default-accessories',
+    eyebrow: 'EXPLORE',
+    title: 'ACCESSORIES',
+    subtitle: 'CALFSKIN | CASHMERE SCARVES | SILK',
+    imageUrl:
       'https://images.unsplash.com/photo-1558769132-cb1aea458c5e?auto=format&fit=crop&w=2000&q=85',
-    alt: 'Tactile Craftsmanship — Biella & Prato Artisanal Textiles',
+    linkUrl: '/catalog?category=Accessories',
   },
   {
-    id: 'quiet-permanence',
-    eyebrow: 'CAPSULE WARDROBE — MONOCHROME STUDY',
-    titlePrefix: 'Quiet',
-    titleItalic: 'Permanence',
-    subtitle:
-      'Versatile neutral tones and clean geometric lines designed to transcend fleeting trends.',
-    primaryCta: { label: 'SHOP FULL CATALOG', to: '/catalog' },
-    secondaryCta: { label: 'OUR HERITAGE', to: '/provenance/heritage-mills' },
-    image:
+    _id: 'default-sneakers',
+    eyebrow: 'EXPLORE',
+    title: 'SNEAKERS',
+    subtitle: 'ARCHITECTURAL | MINIMAL | EVERY SEASON',
+    imageUrl:
       'https://images.unsplash.com/photo-1445205170230-053b83016050?auto=format&fit=crop&w=2000&q=85',
-    alt: 'Quiet Permanence — Capsule Wardrobe Monochrome Study',
+    linkUrl: '/catalog',
   },
 ];
 
 const Home = () => {
+  const navigate = useNavigate();
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [dispatchEmail, setDispatchEmail] = useState('');
   const [dispatchSent, setDispatchSent] = useState(false);
+  const [heroSlides, setHeroSlides] = useState(DEFAULT_HERO_SLIDES);
   const [activeSlide, setActiveSlide] = useState(0);
   const [isHeroPaused, setIsHeroPaused] = useState(false);
+  const touchStartXRef = useRef(null);
 
   useEffect(() => {
-    if (isHeroPaused) return undefined;
+    let mounted = true;
+    const fetchHeroSlides = async () => {
+      try {
+        const { data } = await api.get('/hero-slides');
+        if (!mounted) return;
+        const list = data?.slides || [];
+        if (list.length > 0) {
+          setHeroSlides(list);
+          setActiveSlide(0);
+        }
+      } catch (err) {
+        console.error('Failed to load hero slides:', err);
+      }
+    };
+    fetchHeroSlides();
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (isHeroPaused || heroSlides.length <= 1) return undefined;
     const timer = setInterval(() => {
-      setActiveSlide((prev) => (prev + 1) % HERO_SLIDES.length);
+      setActiveSlide((prev) => (prev + 1) % heroSlides.length);
     }, 5000);
     return () => clearInterval(timer);
-  }, [isHeroPaused]);
+  }, [isHeroPaused, heroSlides.length]);
 
-  const handlePrevSlide = () => {
-    setActiveSlide((prev) => (prev - 1 + HERO_SLIDES.length) % HERO_SLIDES.length);
+  const handlePrevSlide = (e) => {
+    if (e) e.stopPropagation();
+    setActiveSlide((prev) => (prev - 1 + heroSlides.length) % heroSlides.length);
   };
 
-  const handleNextSlide = () => {
-    setActiveSlide((prev) => (prev + 1) % HERO_SLIDES.length);
+  const handleNextSlide = (e) => {
+    if (e) e.stopPropagation();
+    setActiveSlide((prev) => (prev + 1) % heroSlides.length);
+  };
+
+  const handleTouchStart = (e) => {
+    setIsHeroPaused(true);
+    touchStartXRef.current = e.touches?.[0]?.clientX ?? null;
+  };
+
+  const handleTouchEnd = (e) => {
+    const startX = touchStartXRef.current;
+    const endX = e.changedTouches?.[0]?.clientX ?? null;
+    if (startX !== null && endX !== null) {
+      const diff = startX - endX;
+      if (Math.abs(diff) > 40 && heroSlides.length > 1) {
+        if (diff > 0) {
+          setActiveSlide((prev) => (prev + 1) % heroSlides.length);
+        } else {
+          setActiveSlide(
+            (prev) => (prev - 1 + heroSlides.length) % heroSlides.length
+          );
+        }
+      }
+    }
+    touchStartXRef.current = null;
+    setIsHeroPaused(false);
   };
 
   useEffect(() => {
@@ -127,117 +157,146 @@ const Home = () => {
     setDispatchEmail('');
   };
 
-  const currentSlide = HERO_SLIDES[activeSlide];
+  const currentSlide = heroSlides[activeSlide] || heroSlides[0];
+
+  const handleSlideNavigate = () => {
+    if (currentSlide?.linkUrl) {
+      navigate(currentSlide.linkUrl);
+    }
+  };
 
   return (
     <div className="flex flex-col w-full bg-[#FAF9F6]">
-      {/* 1. Hero Section — 5-Slide Editorial Slider */}
+      {/* 1. Hero Section — Dynamic Editorial Slider */}
       <section className="relative w-full px-5 lg:px-12 pt-4 pb-14">
         <div
+          role="button"
+          tabIndex={0}
+          aria-label={`Explore ${currentSlide?.title || 'Collection'}`}
+          onClick={handleSlideNavigate}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              handleSlideNavigate();
+            }
+          }}
           onMouseEnter={() => setIsHeroPaused(true)}
           onMouseLeave={() => setIsHeroPaused(false)}
-          className="relative w-full aspect-[4/5] sm:aspect-[16/10] lg:aspect-[21/9] overflow-hidden bg-[#EAE6DF] border border-[#E5E0D8] group"
+          onTouchStart={handleTouchStart}
+          onTouchEnd={handleTouchEnd}
+          className="relative w-full aspect-[4/5] sm:aspect-[16/10] lg:aspect-[21/9] overflow-hidden bg-[#EAE6DF] border border-[#E5E0D8] group cursor-pointer"
         >
           {/* Slide Stack with Crossfade & Subtle Slow Zoom */}
-          {HERO_SLIDES.map((slide, idx) => {
+          {heroSlides.map((slide, idx) => {
             const isActive = idx === activeSlide;
             return (
               <div
-                key={slide.id}
+                key={slide._id || slide.title || idx}
                 aria-hidden={!isActive}
                 className={`absolute inset-0 transition-opacity duration-1000 ease-in-out ${
                   isActive ? 'opacity-100 z-10' : 'opacity-0 z-0 pointer-events-none'
                 }`}
               >
                 <img
-                  src={slide.image}
-                  alt={slide.alt}
+                  src={slide.imageUrl}
+                  alt={slide.title || 'Atelier Editorial'}
                   onError={handleImageError}
                   className={`w-full h-full object-cover object-center bg-[#EAE6DF] transition-transform duration-[5000ms] ease-out ${
                     isActive ? 'scale-100' : 'scale-105'
                   }`}
                 />
-                <div className="absolute inset-0 bg-gradient-to-r from-black/70 via-black/40 to-black/20" />
+                <div className="absolute inset-0 bg-gradient-to-b from-black/50 via-black/30 to-black/75" />
               </div>
             );
           })}
 
           {/* Editorial Overlay Copy */}
-          <div className="relative z-20 h-full flex flex-col justify-end p-6 sm:p-10 lg:p-14 pr-6 sm:pr-44">
-            <div key={currentSlide.id} className="max-w-2xl text-white">
-              <span className="font-caption tracking-[0.2em] uppercase text-[#E9E8E5] block mb-2">
-                {currentSlide.eyebrow}
+          <div className="relative z-20 h-full flex flex-col justify-between p-6 sm:p-10 lg:p-14">
+            {/* Top / Center-Left Eyebrow & Headline */}
+            <div className="max-w-2xl text-white pt-2 sm:pt-4">
+              <span className="font-caption tracking-[0.26em] uppercase text-[#E9E8E5] block mb-2">
+                {currentSlide?.eyebrow || 'EXPLORE'}
               </span>
-              <h1 className="font-display-lg-mobile lg:font-display-lg mb-3 font-normal">
-                {currentSlide.titlePrefix}{' '}
-                <span className="italic">{currentSlide.titleItalic}</span>
+              <h1 className="font-display-lg-mobile lg:font-display-lg font-normal uppercase tracking-tight">
+                {currentSlide?.title}
               </h1>
-              <p className="font-body-md text-[#E9E8E5] max-w-lg mb-7 font-light">
-                {currentSlide.subtitle}
-              </p>
-              <div className="flex flex-wrap items-center gap-6 sm:gap-8">
+              <div className="mt-4">
                 <Link
-                  to={currentSlide.primaryCta.to}
-                  className="inline-flex items-center gap-2 font-label-lg uppercase tracking-[0.16em] text-white border-b border-white pb-1 hover:opacity-75 transition-opacity"
+                  to={currentSlide?.linkUrl || '/catalog'}
+                  onClick={(e) => e.stopPropagation()}
+                  className="inline-flex items-center gap-2 font-label-sm uppercase tracking-[0.18em] text-white border-b border-white pb-1 hover:opacity-75 transition-opacity"
                 >
-                  <span>{currentSlide.primaryCta.label}</span>
-                  <ArrowRight className="w-4 h-4" strokeWidth={1.35} />
+                  <span>Shop Selection</span>
+                  <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.35} />
                 </Link>
-                <Link
-                  to={currentSlide.secondaryCta.to}
-                  className="inline-flex items-center font-label-lg uppercase tracking-[0.16em] text-[#E5E0D8] hover:text-white transition-colors"
-                >
-                  {currentSlide.secondaryCta.label}
-                </Link>
+              </div>
+            </div>
+
+            {/* Bottom Centered Tagline + Sleek Pagination Dots */}
+            <div className="flex flex-col items-center text-center gap-3 pb-1">
+              {currentSlide?.subtitle && (
+                <p className="font-label-sm uppercase tracking-[0.22em] text-[#FAF9F6]">
+                  {currentSlide.subtitle}
+                </p>
+              )}
+
+              <div
+                className="flex items-center gap-2.5"
+                role="tablist"
+                aria-label="Hero slides"
+              >
+                {heroSlides.map((slide, idx) => {
+                  const isActive = idx === activeSlide;
+                  return (
+                    <button
+                      key={slide._id || idx}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      aria-label={`Go to slide ${idx + 1}: ${slide.title}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setActiveSlide(idx);
+                      }}
+                      className={`h-2 rounded-full transition-all duration-300 ${
+                        isActive
+                          ? 'w-7 bg-white'
+                          : 'w-2 bg-white/45 hover:bg-white/80'
+                      }`}
+                    />
+                  );
+                })}
               </div>
             </div>
           </div>
 
           {/* Subtle Hover Left / Right Navigation Arrows */}
-          <button
-            type="button"
-            onClick={handlePrevSlide}
-            aria-label="Previous slide"
-            className="hidden sm:flex items-center justify-center absolute left-4 top-1/2 -translate-y-1/2 z-30 w-10 h-10 bg-black/35 hover:bg-black/60 text-white border border-white/25 backdrop-blur-sm opacity-0 group-hover:opacity-100 transition-opacity duration-300"
-          >
-            <ChevronLeft className="w-4 h-4" strokeWidth={1.35} />
-          </button>
-          <button
-            type="button"
-            onClick={handleNextSlide}
-            aria-label="Next slide"
-            className="hidden sm:flex items-center justify-center absolute right-4 top-1/2 -translate-y-1/2 z-30 w-10 h-10 bg-black/35 hover:bg-black/60 text-white border border-white/25 backdrop-blur-sm opacity-0 group-hover:opacity-100 transition-opacity duration-300"
-          >
-            <ChevronRight className="w-4 h-4" strokeWidth={1.35} />
-          </button>
+          {heroSlides.length > 1 && (
+            <>
+              <button
+                type="button"
+                onClick={handlePrevSlide}
+                aria-label="Previous slide"
+                className="hidden sm:flex items-center justify-center absolute left-4 top-1/2 -translate-y-1/2 z-30 w-10 h-10 bg-black/35 hover:bg-black/60 text-white border border-white/25 backdrop-blur-sm opacity-0 group-hover:opacity-100 transition-opacity duration-300"
+              >
+                <ChevronLeft className="w-4 h-4" strokeWidth={1.35} />
+              </button>
+              <button
+                type="button"
+                onClick={handleNextSlide}
+                aria-label="Next slide"
+                className="hidden sm:flex items-center justify-center absolute right-4 top-1/2 -translate-y-1/2 z-30 w-10 h-10 bg-black/35 hover:bg-black/60 text-white border border-white/25 backdrop-blur-sm opacity-0 group-hover:opacity-100 transition-opacity duration-300"
+              >
+                <ChevronRight className="w-4 h-4" strokeWidth={1.35} />
+              </button>
+            </>
+          )}
 
-          {/* Bottom-Right Minimalist Counter & Clickable Progress Bars */}
-          <div className="absolute bottom-6 right-6 sm:bottom-10 sm:right-10 lg:bottom-14 lg:right-14 z-30 flex flex-col items-end gap-2.5">
-            <span className="font-caption uppercase tracking-[0.2em] text-white/90 tabular-nums">
-              {String(activeSlide + 1).padStart(2, '0')} /{' '}
-              {String(HERO_SLIDES.length).padStart(2, '0')}
-            </span>
-            <div className="flex items-center gap-2" role="tablist" aria-label="Hero slides">
-              {HERO_SLIDES.map((slide, idx) => {
-                const isActive = idx === activeSlide;
-                return (
-                  <button
-                    key={slide.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={isActive}
-                    aria-label={`Go to slide ${idx + 1}: ${slide.titlePrefix} ${slide.titleItalic}`}
-                    onClick={() => setActiveSlide(idx)}
-                    className={`h-[2px] transition-all duration-500 ${
-                      isActive
-                        ? 'w-8 bg-white'
-                        : 'w-4 bg-white/40 hover:bg-white/75'
-                    }`}
-                  />
-                );
-              })}
-            </div>
-          </div>
+          {/* Bottom-Right Subtle Slide Index */}
+          <span className="hidden sm:block absolute bottom-6 right-6 sm:bottom-10 sm:right-10 lg:bottom-14 lg:right-14 z-30 font-caption uppercase tracking-[0.2em] text-white/80 tabular-nums pointer-events-none">
+            {String(activeSlide + 1).padStart(2, '0')} /{' '}
+            {String(heroSlides.length).padStart(2, '0')}
+          </span>
         </div>
       </section>
 

@@ -15,6 +15,7 @@ const userRoutes = require('./routes/userRoutes');
 const couponRoutes = require('./routes/couponRoutes');
 const categoryRoutes = require('./routes/categoryRoutes');
 const colorRoutes = require('./routes/colorRoutes');
+const heroRoutes = require('./routes/heroRoutes');
 
 const app = express();
 
@@ -73,6 +74,7 @@ app.use('/api/users', userRoutes);
 app.use('/api/coupons', couponRoutes);
 app.use('/api/categories', categoryRoutes);
 app.use('/api/colors', colorRoutes);
+app.use('/api/hero-slides', heroRoutes);
 
 app.use(notFound);
 app.use(errorHandler);
