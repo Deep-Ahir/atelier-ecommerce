@@ -666,7 +666,7 @@ const Home = () => {
               to="/catalog"
               className="inline-flex items-center gap-1.5 font-label-lg uppercase tracking-[0.16em] text-[#1A1A1A] border-b border-[#1A1A1A] pb-1 hover:opacity-60 transition-opacity"
             >
-              <span>VIEW ALL</span>
+              <span>SHOP ALL</span>
               <ArrowRight className="w-4 h-4" strokeWidth={1.35} />
             </Link>
           </div>
