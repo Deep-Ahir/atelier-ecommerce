@@ -677,7 +677,7 @@ const ProductDetail = () => {
                   strokeWidth={1.25}
                 />
                 <span className="font-caption uppercase tracking-[0.12em] text-[#666666]">
-                  14-Day Exchange
+                  7-Day Exchange &amp; Refund
                 </span>
               </div>
             </div>
@@ -694,8 +694,25 @@ const ProductDetail = () => {
                 },
                 {
                   key: 'shipping',
-                  title: 'Shipping & Complimentary Returns',
-                  body: 'Complimentary white-glove courier across India within 2–4 business days. Packaged in unbleached linen presentation sleeves with a 14-day vault exchange window.',
+                  title: 'Shipping, 7-Day Exchange & Refund Policy',
+                  points: [
+                    {
+                      label: '7-Day Exchange & Refund Window',
+                      text: 'Easy size/color exchange or full refund within 7 days of delivery.',
+                    },
+                    {
+                      label: 'Condition Requirement',
+                      text: 'Garments must be unworn, unwashed, with original ATELIER tags and packaging intact.',
+                    },
+                    {
+                      label: 'Refund Timeline',
+                      text: 'Prepaid (Razorpay) refunds are credited back to the original payment method within 5–7 business days after pickup verification; COD refunds are processed via bank transfer/UPI.',
+                    },
+                    {
+                      label: 'Complimentary Doorstep Pickup',
+                      text: 'Free reverse pickup across serviceable pincodes.',
+                    },
+                  ],
                 },
                 {
                   key: 'traceability',
@@ -723,11 +740,29 @@ const ProductDetail = () => {
                         strokeWidth={1.35}
                       />
                     </button>
-                    {isOpen && (
-                      <p className="mt-3 font-body-md text-[#666666] leading-relaxed">
-                        {section.body}
-                      </p>
-                    )}
+                    {isOpen &&
+                      (Array.isArray(section.points) ? (
+                        <ul className="mt-3 space-y-2.5 font-body-md text-[#666666] leading-relaxed">
+                          {section.points.map((pt) => (
+                            <li
+                              key={pt.label}
+                              className="flex items-start gap-2.5"
+                            >
+                              <span className="mt-2 w-1 h-1 bg-[#1A1A1A] shrink-0" />
+                              <span>
+                                <strong className="font-medium text-[#1A1A1A]">
+                                  {pt.label}:
+                                </strong>{' '}
+                                {pt.text}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p className="mt-3 font-body-md text-[#666666] leading-relaxed">
+                          {section.body}
+                        </p>
+                      ))}
                   </div>
                 );
               })}

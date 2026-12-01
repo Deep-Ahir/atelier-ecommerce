@@ -36,10 +36,10 @@ const TERMS_SECTIONS = [
   },
   {
     index: '05',
-    title: 'Returns & Exchanges (14-Day Policy)',
+    title: 'Returns & Exchanges (7-Day Policy)',
     paragraphs: [
-      'Unworn, unwashed garments preserving all original woven tags, archival seals, and unbleached linen presentation sleeves are eligible for return or size exchange within 14 calendar days of recorded delivery.',
-      'Items showing signs of wear, alteration, perfume, or missing packaging cannot be accepted back into the Atelier archive. Approved returns are inspected within 48 hours of receipt before refund or replacement dispatch.',
+      'Unworn, unwashed garments preserving all original ATELIER woven tags, archival seals, and unbleached linen presentation packaging are eligible for easy size/color exchange or full refund within 7 calendar days of recorded delivery with complimentary doorstep reverse pickup across serviceable pincodes.',
+      'Items showing signs of wear, alteration, perfume, or missing packaging cannot be accepted back into the Atelier archive. Upon pickup verification, prepaid Razorpay refunds are credited back to the original payment method within 5–7 business days, while COD refunds are processed via bank transfer or UPI.',
     ],
   },
   {

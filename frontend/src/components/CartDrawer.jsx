@@ -298,7 +298,7 @@ const CartDrawer = () => {
               Proceed to Checkout
             </button>
             <p className="text-center font-caption text-[#666666] mt-3">
-              Complimentary 14-day vault exchange &amp; archival garment bag included.
+              Complimentary 7-day exchange &amp; refund • Archival garment bag included.
             </p>
           </div>
         )}
