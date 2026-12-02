@@ -107,7 +107,7 @@ const getChartConfig = (chartType, unit) => {
     };
   }
   return {
-    eyebrow: 'Atelier Sizing & Proportions',
+    eyebrow: 'Aurel Sizing & Proportions',
     intro:
       'Select your standard size for the intended architectural silhouette.',
     hasUnitToggle: true,

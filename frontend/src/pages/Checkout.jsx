@@ -178,7 +178,7 @@ const Checkout = () => {
         key: rzpData.keyId,
         amount: rzpData.order.amount,
         currency: rzpData.order.currency || 'INR',
-        name: 'ATELIER',
+        name: 'AUREL',
         description: 'Minimalist Luxury Ready-to-Wear',
         order_id: rzpData.order.id,
         prefill: {
@@ -269,7 +269,7 @@ const Checkout = () => {
       <div className="border-b border-[#E5E0D8] pb-6 mb-10 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <span className="font-caption uppercase tracking-[0.2em] text-[#666666] block mb-2">
-            Atelier Client Acquisition
+            Aurel Client Acquisition
           </span>
           <h1 className="font-headline-lg text-[#1A1A1A]">Checkout</h1>
         </div>

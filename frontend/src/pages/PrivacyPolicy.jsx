@@ -7,7 +7,7 @@ const POLICY_SECTIONS = [
     index: '01',
     title: 'Information We Collect',
     paragraphs: [
-      'When you register an Atelier client account, place an archival acquisition, or save garments to your personal wishlist, we collect only the details necessary to fulfill your request cleanly and provide post-purchase concierge care.',
+      'When you register an Aurel client account, place an archival acquisition, or save garments to your personal wishlist, we collect only the details necessary to fulfill your request cleanly and provide post-purchase concierge care.',
       'This encompasses your Account Identity (full name, email address, encrypted password hash), Shipping & Billing Details (recipient name, contact telephone, street address, city, state, and 6-digit Indian pincode), and your Order & Fit History (purchased garments, selected sizes, color variants, review feedback, and GST invoice references).',
     ],
   },
@@ -15,8 +15,8 @@ const POLICY_SECTIONS = [
     index: '02',
     title: 'Payment Security & Razorpay PCI-DSS Processing',
     paragraphs: [
-      'All online card, UPI, net-banking, and wallet transactions at Atelier Digital House are processed directly through Razorpay under Level-1 PCI-DSS compliance and end-to-end TLS encryption.',
-      'Atelier never collects, accesses, or stores raw credit card numbers, CVV security codes, or banking PINs on our application servers. Only cryptographic Razorpay verification signatures and transaction reference identifiers are preserved to validate payment status and issue GST invoices.',
+      'All online card, UPI, net-banking, and wallet transactions at Aurel Digital House are processed directly through Razorpay under Level-1 PCI-DSS compliance and end-to-end TLS encryption.',
+      'Aurel never collects, accesses, or stores raw credit card numbers, CVV security codes, or banking PINs on our application servers. Only cryptographic Razorpay verification signatures and transaction reference identifiers are preserved to validate payment status and issue GST invoices.',
     ],
   },
   {
@@ -24,7 +24,7 @@ const POLICY_SECTIONS = [
     title: 'Cookies, Authentication & Browser Storage',
     paragraphs: [
       'We utilize minimal session cookies and browser localStorage strictly for essential storefront continuity: maintaining your authenticated JWT session token, preserving items placed inside your Shopping Bag, remembering your preferred delivery pincode for shipping estimates, and displaying recently viewed silhouettes.',
-      'Atelier does not deploy intrusive cross-site advertising trackers or sell behavioral browsing profiles to external ad networks.',
+      'Aurel does not deploy intrusive cross-site advertising trackers or sell behavioral browsing profiles to external ad networks.',
     ],
   },
   {
@@ -38,7 +38,7 @@ const POLICY_SECTIONS = [
     index: '05',
     title: 'Client Privacy Rights',
     paragraphs: [
-      'You retain complete autonomy over your Atelier profile. At any point, you may inspect your order ledger, update or delete saved delivery addresses from your Client Profile, request export or erasure of your account data, or opt out of seasonal studio dispatches.',
+      'You retain complete autonomy over your Aurel profile. At any point, you may inspect your order ledger, update or delete saved delivery addresses from your Client Profile, request export or erasure of your account data, or opt out of seasonal studio dispatches.',
     ],
   },
 ];
@@ -53,7 +53,7 @@ const PrivacyPolicy = () => {
           className="flex items-center gap-2 font-caption uppercase tracking-[0.16em] text-[#666666]"
         >
           <Link to="/" className="hover:text-[#1A1A1A]">
-            Atelier
+            Aurel
           </Link>
           <span>/</span>
           <span>Legal</span>
@@ -70,10 +70,10 @@ const PrivacyPolicy = () => {
           </span>
           <h1 className="font-display-lg-mobile lg:font-display-lg text-[#1A1A1A] mb-5">
             PRIVACY POLICY —{' '}
-            <span className="italic">ATELIER DIGITAL HOUSE</span>
+            <span className="italic">AUREL DIGITAL HOUSE</span>
           </h1>
           <p className="font-body-lg text-[#444748] leading-relaxed">
-            Atelier Digital House respects the confidentiality of every client.
+            Aurel Digital House respects the confidentiality of every client.
             This policy details how personal account, shipping, and transactional
             records are safeguarded across our digital salon.
           </p>
@@ -117,11 +117,11 @@ const PrivacyPolicy = () => {
             <div className="flex flex-wrap items-center gap-6 pt-2">
               <span className="inline-flex items-center gap-2 font-body-md font-medium text-[#1A1A1A]">
                 <Mail className="w-4 h-4 text-[#1A1A1A]" strokeWidth={1.35} />
-                privacy@atelier-house.example
+                privacy@aurel-house.example
               </span>
               <span className="inline-flex items-center gap-2 font-caption uppercase tracking-[0.14em] text-[#666666]">
                 <Lock className="w-3.5 h-3.5 text-[#1A1A1A]" strokeWidth={1.35} />
-                Atelier Digital House • Mumbai &amp; Milano
+                Aurel Digital House • Mumbai &amp; Milano
               </span>
             </div>
           </article>

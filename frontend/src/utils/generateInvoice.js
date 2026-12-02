@@ -38,13 +38,13 @@ export const generateInvoice = (order) => {
   doc.setTextColor(26, 26, 26);
   doc.setFont('times', 'normal');
   doc.setFontSize(22);
-  doc.text('A T E L I E R', margin, 21);
+  doc.text('A U R E L', margin, 21);
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7.5);
   doc.setTextColor(102, 102, 102);
   doc.text('MINIMALIST LUXURY READY-TO-WEAR  |  MILANO / MUMBAI', margin, 28);
-  doc.text('GSTIN: 27AAACA1234F1Z5  |  CONCIERGE@ATELIER.IN', margin, 33);
+  doc.text('GSTIN: 27AAACA1234F1Z5  |  CONCIERGE@AUREL.IN', margin, 33);
 
   // Invoice Title on Right
   doc.setTextColor(26, 26, 26);
@@ -236,11 +236,11 @@ export const generateInvoice = (order) => {
   doc.setFontSize(7.5);
   doc.setTextColor(102, 102, 102);
   doc.text(
-    'ATELIER DIGITAL HOUSE  •  THIS IS A COMPUTER-GENERATED TAX INVOICE & REQUIRES NO SIGNATURE.',
+    'AUREL DIGITAL HOUSE  •  THIS IS A COMPUTER-GENERATED TAX INVOICE & REQUIRES NO SIGNATURE.',
     pageWidth / 2,
     footerY,
     { align: 'center' }
   );
 
-  doc.save(`ATELIER-Invoice-${orderIdShort}.pdf`);
+  doc.save(`AUREL-Invoice-${orderIdShort}.pdf`);
 };

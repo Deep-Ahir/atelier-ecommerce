@@ -82,7 +82,7 @@ export const calculateDeliveryEstimate = (pincode, now = new Date()) => {
     dateRangeLabel: `${formatDateShort(startDate, false)} – ${formatDateShort(endDate, false)}`,
     expectedDateLabel: formatDateShort(endDate, true),
     windowLabel: DEFAULT_DELIVERY_WINDOW,
-    speedLabel: fast ? 'Priority Regional Dispatch (2–3 Business Days)' : 'Standard Atelier Courier (4–5 Business Days)',
+    speedLabel: fast ? 'Priority Regional Dispatch (2–3 Business Days)' : 'Standard Aurel Courier (4–5 Business Days)',
     cutoff,
   };
 };

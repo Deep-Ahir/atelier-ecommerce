@@ -46,7 +46,7 @@ const Footer = () => {
           </form>
           {subscribed && (
             <p className="font-caption uppercase tracking-[0.14em] text-[#1A1A1A] mt-3">
-              Registered for Atelier private dispatches.
+              Registered for Aurel private dispatches.
             </p>
           )}
         </div>
@@ -162,7 +162,7 @@ const Footer = () => {
       </div>
 
       <div className="pt-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 font-caption uppercase tracking-[0.14em] text-[#666666]">
-        <p>© 2026 ATELIER DIGITAL HOUSE. ALL RIGHTS RESERVED.</p>
+        <p>© 2026 AUREL DIGITAL HOUSE. ALL RIGHTS RESERVED.</p>
         <div className="flex items-center gap-6">
           <span className="inline-flex items-center gap-1.5 text-[#1A1A1A]">
             <Globe className="w-3.5 h-3.5" strokeWidth={1.35} />

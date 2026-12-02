@@ -49,8 +49,8 @@ const dispatchPaymentStatusEmail = async ({ order, statusType }) => {
 
   const heading = isPaid ? 'Payment Received' : 'Refund Processed';
   const intro = isPaid
-    ? `We confirm receipt of your payment of ${amountFormatted} via ${order.paymentMethod} for Atelier order ${orderRef}. Your order status is currently ${order.orderStatus}.`
-    : `A refund of ${amountFormatted} for Atelier order ${orderRef} has been processed${
+    ? `We confirm receipt of your payment of ${amountFormatted} via ${order.paymentMethod} for Aurel order ${orderRef}. Your order status is currently ${order.orderStatus}.`
+    : `A refund of ${amountFormatted} for Aurel order ${orderRef} has been processed${
         order.refundId ? ` (Refund ID: ${order.refundId})` : ''
       }. Please allow 5–7 business days for the amount to reflect in your original bank account or payment method.`;
 
@@ -69,7 +69,7 @@ const dispatchPaymentStatusEmail = async ({ order, statusType }) => {
         <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:580px;background-color:#FFFFFF;border:1px solid #E5E0D8;">
           <tr>
             <td style="padding:28px 32px;border-bottom:1px solid #E5E0D8;">
-              <div style="font-family:Georgia,'Playfair Display',serif;font-size:20px;letter-spacing:0.18em;text-transform:uppercase;color:#1A1A1A;">ATELIER</div>
+              <div style="font-family:Georgia,'Playfair Display',serif;font-size:20px;letter-spacing:0.18em;text-transform:uppercase;color:#1A1A1A;">AUREL</div>
               <div style="font-size:10px;letter-spacing:0.18em;text-transform:uppercase;color:#666666;margin-top:4px;">Client Ledger Update</div>
             </td>
           </tr>
@@ -98,7 +98,7 @@ const dispatchPaymentStatusEmail = async ({ order, statusType }) => {
           </tr>
           <tr>
             <td style="padding:18px 32px;background-color:#F4F3F1;border-top:1px solid #E5E0D8;font-size:10px;letter-spacing:0.14em;text-transform:uppercase;color:#666666;">
-              © 2026 ATELIER DIGITAL HOUSE • CONCIERGE DESK
+              © 2026 AUREL DIGITAL HOUSE • CONCIERGE DESK
             </td>
           </tr>
         </table>
@@ -135,7 +135,7 @@ const dispatchOrderEmail = async ({ email, customerName, order, type }) => {
         const orderIdShort = String(order._id || '').slice(-6).toUpperCase();
         attachments = [
           {
-            filename: `ATELIER-Invoice-${orderIdShort}.pdf`,
+            filename: `AUREL-Invoice-${orderIdShort}.pdf`,
             content: pdfBuffer,
             contentType: 'application/pdf',
           },

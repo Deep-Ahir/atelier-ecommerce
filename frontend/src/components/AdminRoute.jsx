@@ -10,7 +10,7 @@ const AdminRoute = ({ children, redirectAuthenticatedTo = null }) => {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#FAF9F6]">
         <span className="font-label-sm uppercase tracking-[0.2em] text-[#666666]">
-          Verifying Atelier Credentials...
+          Verifying Aurel Credentials...
         </span>
       </div>
     );

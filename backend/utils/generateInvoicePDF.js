@@ -21,8 +21,8 @@ const generateInvoicePDF = (order) =>
         size: 'A4',
         margin: 46,
         info: {
-          Title: `ATELIER Invoice ${order._id || ''}`,
-          Author: 'ATELIER Digital House',
+          Title: `AUREL Invoice ${order._id || ''}`,
+          Author: 'AUREL Digital House',
         },
       });
 
@@ -59,7 +59,7 @@ const generateInvoicePDF = (order) =>
         .fillColor('#1A1A1A')
         .font('Times-Roman')
         .fontSize(22)
-        .text('A T E L I E R', margin, 40);
+        .text('A U R E L', margin, 40);
 
       doc
         .fillColor('#666666')
@@ -70,7 +70,7 @@ const generateInvoicePDF = (order) =>
           margin,
           70
         )
-        .text('GSTIN: 27AAACA1234F1Z5  |  CONCIERGE@ATELIER.IN', margin, 83);
+        .text('GSTIN: 27AAACA1234F1Z5  |  CONCIERGE@AUREL.IN', margin, 83);
 
       // Right Invoice Metadata
       doc
@@ -333,7 +333,7 @@ const generateInvoicePDF = (order) =>
         .font('Helvetica')
         .fontSize(7.5)
         .text(
-          'ATELIER DIGITAL HOUSE  •  COMPUTER-GENERATED TAX INVOICE  •  REQUIRES NO SIGNATURE',
+          'AUREL DIGITAL HOUSE  •  COMPUTER-GENERATED TAX INVOICE  •  REQUIRES NO SIGNATURE',
           margin,
           footerTop + 26,
           { width: contentWidth, align: 'center' }

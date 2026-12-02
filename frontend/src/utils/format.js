@@ -242,7 +242,7 @@ export const PLACEHOLDER_IMAGE_URL =
     `<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1200" viewBox="0 0 900 1200">
       <rect width="900" height="1200" fill="#EFECE6"/>
       <rect x="48" y="48" width="804" height="1104" fill="none" stroke="#E5E0D8" stroke-width="2"/>
-      <text x="50%" y="48%" dominant-baseline="middle" text-anchor="middle" fill="#1A1A1A" font-family="Georgia, serif" font-size="34" letter-spacing="10">ATELIER</text>
+      <text x="50%" y="48%" dominant-baseline="middle" text-anchor="middle" fill="#1A1A1A" font-family="Georgia, serif" font-size="34" letter-spacing="10">AUREL</text>
       <text x="50%" y="53%" dominant-baseline="middle" text-anchor="middle" fill="#666666" font-family="sans-serif" font-size="14" letter-spacing="5">ARCHIVAL STUDY</text>
     </svg>`
   );

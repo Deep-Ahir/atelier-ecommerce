@@ -101,7 +101,7 @@ const seedCategoriesAndProducts = async () => {
       );
       syncedColors += 1;
     }
-    console.log(`Synced ${syncedColors} default Atelier palette colors`);
+    console.log(`Synced ${syncedColors} default Aurel palette colors`);
 
     // 2. Optionally reset products only when explicitly passed --reset-products
     if (process.argv.includes('--reset-products')) {

@@ -360,7 +360,7 @@ const ProductDetail = () => {
         <div className="flex items-center gap-6">
           <span className="hidden sm:inline">Origin: Biella, Piedmont</span>
           <span className="text-[#1A1A1A] font-medium">
-            Bespoke Atelier Courier
+            Bespoke Aurel Courier
           </span>
         </div>
       </div>
@@ -374,7 +374,7 @@ const ProductDetail = () => {
             <div className="relative w-full bg-[#FFFFFF] border border-[#E5E0D8] overflow-hidden group">
               <span className="absolute top-4 left-4 z-10 font-caption tracking-[0.16em] uppercase bg-[#FAF9F6]/90 px-2.5 py-1 text-[#1A1A1A] backdrop-blur-sm">
                 Figure 0{safeImageIndex + 1} /{' '}
-                {selectedColor || (safeImageIndex === 0 ? 'Profile Silhouette' : 'Atelier Detail')}
+                {selectedColor || (safeImageIndex === 0 ? 'Profile Silhouette' : 'Aurel Detail')}
               </span>
               <img
                 key={`${selectedColor}-${activeMainImage}`}
@@ -455,7 +455,7 @@ const ProductDetail = () => {
               </nav>
               <div className="mt-1">
                 <span className="inline-block py-0.5 px-2.5 bg-[#E9E8E5] text-[#1A1A1A] font-label-sm uppercase tracking-[0.16em]">
-                  Archive Series 04 — Milan Atelier
+                  Archive Series 04 — Milan Studio
                 </span>
               </div>
             </div>
@@ -733,7 +733,7 @@ const ProductDetail = () => {
                   title: 'Composition & Care',
                   body:
                     product.compositionAndCare ||
-                    '100% Natural Atelier Fiber. Store folded or on cedar hanger. Specialist dry clean only.',
+                    '100% Natural Aurel Fiber. Store folded or on cedar hanger. Specialist dry clean only.',
                 },
                 {
                   key: 'shipping',
@@ -745,7 +745,7 @@ const ProductDetail = () => {
                     },
                     {
                       label: 'Condition Requirement',
-                      text: 'Garments must be unworn, unwashed, with original ATELIER tags and packaging intact.',
+                      text: 'Garments must be unworn, unwashed, with original AUREL tags and packaging intact.',
                     },
                     {
                       label: 'Refund Timeline',
@@ -811,7 +811,7 @@ const ProductDetail = () => {
               })}
             </div>
 
-            {/* Atelier Concierge */}
+            {/* Aurel Concierge */}
             <div className="bg-[#F4F3F1] border border-[#E5E0D8] p-5 flex items-start gap-3.5">
               <ShieldCheck
                 className="w-5 h-5 text-[#1A1A1A] shrink-0 mt-0.5"
@@ -819,7 +819,7 @@ const ProductDetail = () => {
               />
               <div>
                 <span className="font-label-sm uppercase tracking-[0.16em] text-[#1A1A1A] block mb-1">
-                  Atelier Concierge
+                  Aurel Concierge
                 </span>
                 <p className="font-body-md text-[#666666] mb-2">
                   Require bespoke garment measurements or silhouette advice?

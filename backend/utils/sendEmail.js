@@ -47,15 +47,15 @@ const buildOrderEmailHtml = ({ order, customerName, type = 'CONFIRMATION' }) => 
 
   const statusCopyMap = {
     Packed: {
-      heading: 'Your Atelier Selection Is Prepared',
+      heading: 'Your Aurel Selection Is Prepared',
       intro: `Your archival selection (${orderRef}) has been pressed, placed in unbleached linen presentation sleeves, and marked as Packed for white-glove courier collection.`,
     },
     Shipped: {
-      heading: 'Your Atelier Dispatch Is In Transit',
+      heading: 'Your Aurel Dispatch Is In Transit',
       intro: `Your archival selection (${orderRef}) has departed our studio via white-glove courier and is now marked as Shipped.`,
     },
     Delivered: {
-      heading: 'Your Atelier Piece Has Arrived',
+      heading: 'Your Aurel Piece Has Arrived',
       intro: `Your archival selection (${orderRef}) has been delivered. We trust each silhouette brings enduring poise to your wardrobe.`,
     },
     Cancelled: {
@@ -63,7 +63,7 @@ const buildOrderEmailHtml = ({ order, customerName, type = 'CONFIRMATION' }) => 
         order.paymentStatus === 'Refunded' || order.refundStatus === 'INITIATED'
           ? 'Order Cancelled & Refund Initiated'
           : 'Order Cancelled',
-      intro: `Your Atelier order (${orderRef}) has been cancelled as requested. Reserved archival stock has been returned to our studio inventory.${
+      intro: `Your Aurel order (${orderRef}) has been cancelled as requested. Reserved archival stock has been returned to our studio inventory.${
         order.paymentStatus === 'Refunded' || order.refundStatus === 'INITIATED'
           ? ` A full refund of ${formatINR(order.totalAmount)} has been automatically initiated via Razorpay${
               order.refundId ? ` (Refund ID: ${order.refundId})` : ''
@@ -86,7 +86,7 @@ const buildOrderEmailHtml = ({ order, customerName, type = 'CONFIRMATION' }) => 
     : isStatusUpdate
     ? statusCopyMap[status]?.intro ||
       `Your archival selection (${orderRef}) status has been updated to ${status}.`
-    : `Thank you for your acquisition with Atelier. Your order (${orderRef}) has been entered into our studio preparation queue.`;
+    : `Thank you for your acquisition with Aurel. Your order (${orderRef}) has been entered into our studio preparation queue.`;
 
   const itemRows = (order.items || [])
     .map(
@@ -116,7 +116,7 @@ const buildOrderEmailHtml = ({ order, customerName, type = 'CONFIRMATION' }) => 
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Atelier — ${escapeHtml(heading)}</title>
+  <title>Aurel — ${escapeHtml(heading)}</title>
 </head>
 <body style="margin:0;padding:0;background-color:#FAF9F6;color:#1A1A1A;font-family:'Inter',Helvetica,Arial,sans-serif;">
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#FAF9F6;padding:40px 16px;">
@@ -127,7 +127,7 @@ const buildOrderEmailHtml = ({ order, customerName, type = 'CONFIRMATION' }) => 
           <tr>
             <td style="padding:32px 36px 24px 36px;border-bottom:1px solid #E5E0D8;">
               <div style="font-family:Georgia,'Playfair Display',serif;font-size:22px;letter-spacing:0.18em;text-transform:uppercase;color:#1A1A1A;">
-                ATELIER
+                AUREL
               </div>
               <div style="font-size:10px;letter-spacing:0.2em;text-transform:uppercase;color:#666666;margin-top:6px;">
                 Minimalist Luxury Ready-to-Wear • Milano / Mumbai
@@ -234,7 +234,7 @@ const buildOrderEmailHtml = ({ order, customerName, type = 'CONFIRMATION' }) => 
           <!-- Footer -->
           <tr>
             <td style="padding:20px 36px;background-color:#F4F3F1;border-top:1px solid #E5E0D8;font-size:10px;letter-spacing:0.14em;text-transform:uppercase;color:#666666;">
-              © 2026 ATELIER DIGITAL HOUSE • ARCHIVAL GARMENT CARE &amp; CONCIERGE
+              © 2026 AUREL DIGITAL HOUSE • ARCHIVAL GARMENT CARE &amp; CONCIERGE
             </td>
           </tr>
         </table>
@@ -255,7 +255,7 @@ const sendViaBrevo = async ({ to, subject, html, text, attachments, apiKey }) =>
 
   const payload = {
     sender: {
-      name: 'ATELIER',
+      name: 'AUREL',
       email: senderEmail,
     },
     to: [{ email: String(to).trim() }],
@@ -338,7 +338,7 @@ const sendEmail = async ({ to, subject, html, text, attachments }) => {
 
     const senderEmail = process.env.EMAIL_USER?.trim();
     const mailOptions = {
-      from: `"ATELIER" <${senderEmail}>`,
+      from: `"AUREL" <${senderEmail}>`,
       to,
       subject,
       text: text || undefined,
@@ -371,11 +371,11 @@ const sendOrderEmail = async ({
     const subject =
       type === 'CANCELLED' || order.orderStatus === 'Cancelled'
         ? order.paymentStatus === 'Refunded' || order.refundStatus === 'INITIATED'
-          ? `ATELIER — Order Cancelled & Refund Initiated ${orderRef}`
-          : `ATELIER — Order Cancelled ${orderRef}`
+          ? `AUREL — Order Cancelled & Refund Initiated ${orderRef}`
+          : `AUREL — Order Cancelled ${orderRef}`
         : type === 'STATUS_UPDATE'
-        ? `ATELIER — Order ${orderRef} ${order.orderStatus}`
-        : `ATELIER — Order Confirmation ${orderRef}`;
+        ? `AUREL — Order ${orderRef} ${order.orderStatus}`
+        : `AUREL — Order Confirmation ${orderRef}`;
 
     const html = buildOrderEmailHtml({ order, customerName, type });
     return await sendEmail({ to, subject, html, attachments });
@@ -439,7 +439,7 @@ const buildAdminNewOrderEmailHtml = ({ order, customerName, customerEmail }) => 
           <tr>
             <td style="padding:26px 32px;border-bottom:1px solid #E5E0D8;background-color:#1A1A1A;color:#FAF9F6;">
               <div style="font-size:10px;letter-spacing:0.2em;text-transform:uppercase;color:#D6CFC2;margin-bottom:6px;">
-                ATELIER STUDIO ALERT
+                AUREL STUDIO ALERT
               </div>
               <div style="font-family:Georgia,'Playfair Display',serif;font-size:22px;font-weight:400;">
                 New Order Received — ${escapeHtml(orderRef)} (${escapeHtml(formatINR(order.totalAmount))})

@@ -108,6 +108,7 @@ const readCachedHeroSlides = () => {
 const Home = () => {
   const navigate = useNavigate();
   const [allProducts, setAllProducts] = useState([]);
+  const [productsLoaded, setProductsLoaded] = useState(false);
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [dispatchEmail, setDispatchEmail] = useState('');
@@ -221,6 +222,7 @@ const Home = () => {
         const productList = productsRes.data?.products || [];
         const categoryList = categoriesRes.data?.categories || [];
         setAllProducts(productList);
+        setProductsLoaded(true);
         setCategories(categoryList);
       } catch (err) {
         console.error('Failed to load storefront catalog data:', err);
@@ -272,7 +274,7 @@ const Home = () => {
       return {
         id: prod._id || `spotlight-${idx}`,
         eyebrow: 'SEASONAL DROP',
-        title: String(prod.title || 'ATELIER EDITION').toUpperCase(),
+        title: String(prod.title || 'AUREL EDITION').toUpperCase(),
         subtitle: `${descriptor.toUpperCase()} • ${formatINR(prod.price)}`,
         imageUrl: primaryImg,
         linkUrl: prod.slug ? `/product/${prod.slug}` : `/product/${prod._id}`,
@@ -511,7 +513,7 @@ const Home = () => {
                 >
                   <img
                     src={slide.imageUrl}
-                    alt={slide.title || 'Atelier Editorial'}
+                    alt={slide.title || 'Aurel Editorial'}
                     onLoad={() =>
                       setLoadedHeroImages((prev) =>
                         prev[imgKey] ? prev : { ...prev, [imgKey]: true }
@@ -986,7 +988,10 @@ const Home = () => {
       </section>
 
       {/* Recently Viewed */}
-      <RecentlyViewed />
+      <RecentlyViewed
+        liveProducts={allProducts}
+        productsLoaded={productsLoaded}
+      />
 
       {/* 5. Inside the Studio: The Milan Workshop */}
       <section
@@ -998,7 +1003,7 @@ const Home = () => {
             <div className="relative aspect-[16/10] bg-[#EFEEEB] border border-[#E5E0D8] overflow-hidden">
               <img
                 src="https://images.unsplash.com/photo-1558769132-cb1aea458c5e?auto=format&fit=crop&w=1400&q=85"
-                alt="Inside the Atelier Studio"
+                alt="Inside the Aurel Studio"
                 onError={handleImageError}
                 className="w-full h-full object-cover"
               />
@@ -1018,7 +1023,7 @@ const Home = () => {
               <div className="aspect-[4/3] bg-[#EFEEEB] border border-[#E5E0D8] overflow-hidden">
                 <img
                   src="https://images.unsplash.com/photo-1441986300917-64674bd600d8?auto=format&fit=crop&w=900&q=85"
-                  alt="Atelier archive gallery"
+                  alt="Aurel archive gallery"
                   onError={handleImageError}
                   className="w-full h-full object-cover"
                 />
@@ -1065,7 +1070,7 @@ const Home = () => {
       <section className="w-full px-5 lg:px-12 py-20 bg-[#F4F3F1] border-t border-[#E5E0D8] text-center">
         <div className="max-w-xl mx-auto">
           <span className="font-caption uppercase tracking-[0.2em] text-[#666666] block mb-2">
-            Atelier Private Registry
+            Aurel Private Registry
           </span>
           <h2 className="font-headline-lg text-[#1A1A1A] uppercase tracking-tight mb-3">
             Bespoke Client Dispatch

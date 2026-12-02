@@ -98,7 +98,7 @@ const TraceabilityManifest = () => {
           className="flex items-center gap-2 font-caption uppercase tracking-[0.16em] text-[#666666]"
         >
           <Link to="/" className="hover:text-[#1A1A1A]">
-            Atelier
+            Aurel
           </Link>
           <span>/</span>
           <span>Provenance</span>
@@ -120,7 +120,7 @@ const TraceabilityManifest = () => {
             <span className="italic">TRACEABILITY MANIFEST</span>
           </h1>
           <p className="font-body-lg text-[#444748] max-w-3xl leading-relaxed">
-            Every permanent-collection garment issued by Atelier carries an
+            Every permanent-collection garment issued by Aurel carries an
             internal woven lot code linking raw agricultural fiber, spinning
             mill, dye house chemistry, and pattern bench inspection in a
             transparent, verifiable ledger.
@@ -135,7 +135,7 @@ const TraceabilityManifest = () => {
             From Fiber to Wardrobe
           </span>
           <h2 className="font-headline-lg text-[#1A1A1A]">
-            Four Stages of Atelier Production
+            Four Stages of Aurel Production
           </h2>
         </div>
 

@@ -10,7 +10,7 @@ const ProtectedRoute = ({ children, adminOnly = false }) => {
     return (
       <div className="min-h-[60vh] flex items-center justify-center bg-[#FAF9F6]">
         <span className="font-label-sm uppercase tracking-[0.2em] text-[#666666]">
-          Verifying Atelier Credentials...
+          Verifying Aurel Credentials...
         </span>
       </div>
     );

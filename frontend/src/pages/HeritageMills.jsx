@@ -63,7 +63,7 @@ const HeritageMills = () => {
           className="flex items-center gap-2 font-caption uppercase tracking-[0.16em] text-[#666666]"
         >
           <Link to="/" className="hover:text-[#1A1A1A]">
-            Atelier
+            Aurel
           </Link>
           <span>/</span>
           <span>Provenance</span>
@@ -85,7 +85,7 @@ const HeritageMills = () => {
             <span className="italic">HERITAGE MILLS</span>
           </h1>
           <p className="font-body-lg text-[#444748] max-w-3xl leading-relaxed">
-            A quiet garment begins long before the pattern table. Atelier works
+            A quiet garment begins long before the pattern table. Aurel works
             exclusively with multigenerational family mills across Biella in
             Piedmont and Prato in Tuscany—regions defined by soft glacial water,
             century-old loom mastery, and uncompromising discipline over natural

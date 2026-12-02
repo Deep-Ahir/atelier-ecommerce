@@ -62,7 +62,7 @@ app.get('/api/health', (req, res) => {
   res.status(200).json({
     status: 'ok',
     success: true,
-    message: 'Atelier backend API is healthy',
+    message: 'Aurel backend API is healthy',
   });
 });
 
@@ -84,7 +84,7 @@ const PORT = process.env.PORT || 5001;
 const startServer = async () => {
   await connectDB();
   app.listen(PORT, () => {
-    console.log(`Atelier server running on port ${PORT}`);
+    console.log(`Aurel server running on port ${PORT}`);
   });
 };
 

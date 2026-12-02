@@ -7,7 +7,7 @@ const TERMS_SECTIONS = [
     index: '01',
     title: 'Store Usage & Account Eligibility',
     paragraphs: [
-      'By accessing or placing an order through Atelier Digital House, you agree to be bound by these Terms of Service. Clients must be at least 18 years of age (or ordering under parental supervision) and provide accurate, verifiable contact and shipping details.',
+      'By accessing or placing an order through Aurel Digital House, you agree to be bound by these Terms of Service. Clients must be at least 18 years of age (or ordering under parental supervision) and provide accurate, verifiable contact and shipping details.',
       'Pieces curated across our permanent and seasonal edits are intended strictly for personal, non-commercial wardrobe acquisition. You remain responsible for safeguarding your account password and reviewing activity within your Client Profile.',
     ],
   },
@@ -30,7 +30,7 @@ const TERMS_SECTIONS = [
     index: '04',
     title: 'Complimentary Shipping & Delivery Windows',
     paragraphs: [
-      'Atelier provides complimentary insured white-glove courier shipping across India alongside Cash on Delivery (COD) eligibility for verified 6-digit Indian pincodes.',
+      'Aurel provides complimentary insured white-glove courier shipping across India alongside Cash on Delivery (COD) eligibility for verified 6-digit Indian pincodes.',
       'Estimated delivery timelines—typically 2–3 business days for Gujarat & major metro hubs and 4–5 business days across the rest of India—are calculated excluding Sundays, with dispatches generally scheduled between 10:00 AM and 8:00 PM local time. Actual transit durations may occasionally vary due to regional carrier conditions.',
     ],
   },
@@ -38,22 +38,22 @@ const TERMS_SECTIONS = [
     index: '05',
     title: 'Returns & Exchanges (7-Day Policy)',
     paragraphs: [
-      'Unworn, unwashed garments preserving all original ATELIER woven tags, archival seals, and unbleached linen presentation packaging are eligible for easy size/color exchange or full refund within 7 calendar days of recorded delivery with complimentary doorstep reverse pickup across serviceable pincodes.',
-      'Items showing signs of wear, alteration, perfume, or missing packaging cannot be accepted back into the Atelier archive. Upon pickup verification, prepaid Razorpay refunds are credited back to the original payment method within 5–7 business days, while COD refunds are processed via bank transfer or UPI.',
+      'Unworn, unwashed garments preserving all original AUREL woven tags, archival seals, and unbleached linen presentation packaging are eligible for easy size/color exchange or full refund within 7 calendar days of recorded delivery with complimentary doorstep reverse pickup across serviceable pincodes.',
+      'Items showing signs of wear, alteration, perfume, or missing packaging cannot be accepted back into the Aurel archive. Upon pickup verification, prepaid Razorpay refunds are credited back to the original payment method within 5–7 business days, while COD refunds are processed via bank transfer or UPI.',
     ],
   },
   {
     index: '06',
     title: 'Intellectual Property',
     paragraphs: [
-      'All content hosted on Atelier Digital House—including the Atelier wordmark, editorial photography, lookbook copy, garment specifications, custom UI layouts, and downloadable invoice styling—remains the exclusive intellectual property of Atelier Digital House and may not be reproduced or scraped for commercial distribution without written consent.',
+      'All content hosted on Aurel Digital House—including the Aurel wordmark, editorial photography, lookbook copy, garment specifications, custom UI layouts, and downloadable invoice styling—remains the exclusive intellectual property of Aurel Digital House and may not be reproduced or scraped for commercial distribution without written consent.',
     ],
   },
   {
     index: '07',
     title: 'Governing Law & Jurisdiction',
     paragraphs: [
-      'These Terms of Service and any dispute arising out of acquisitions made on Atelier Digital House shall be governed by and construed in accordance with the laws of the Republic of India, with exclusive jurisdiction vested in the competent courts of Mumbai, Maharashtra.',
+      'These Terms of Service and any dispute arising out of acquisitions made on Aurel Digital House shall be governed by and construed in accordance with the laws of the Republic of India, with exclusive jurisdiction vested in the competent courts of Mumbai, Maharashtra.',
     ],
   },
 ];
@@ -68,7 +68,7 @@ const TermsOfService = () => {
           className="flex items-center gap-2 font-caption uppercase tracking-[0.16em] text-[#666666]"
         >
           <Link to="/" className="hover:text-[#1A1A1A]">
-            Atelier
+            Aurel
           </Link>
           <span>/</span>
           <span>Legal</span>
@@ -85,10 +85,10 @@ const TermsOfService = () => {
           </span>
           <h1 className="font-display-lg-mobile lg:font-display-lg text-[#1A1A1A] mb-5">
             TERMS OF SERVICE —{' '}
-            <span className="italic">ATELIER DIGITAL HOUSE</span>
+            <span className="italic">AUREL DIGITAL HOUSE</span>
           </h1>
           <p className="font-body-lg text-[#444748] leading-relaxed">
-            These conditions govern your access to the Atelier Digital House
+            These conditions govern your access to the Aurel Digital House
             storefront, pricing structures, white-glove dispatch timelines, and
             client return protections across India.
           </p>
@@ -120,7 +120,7 @@ const TermsOfService = () => {
           <div className="p-7 sm:p-10 bg-[#FAF9F6] flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-2.5 font-caption uppercase tracking-[0.14em] text-[#666666]">
               <Scale className="w-4 h-4 text-[#1A1A1A]" strokeWidth={1.35} />
-              <span>Atelier Digital House • Mumbai, India</span>
+              <span>Aurel Digital House • Mumbai, India</span>
             </div>
             <Link
               to="/legal/privacy-policy"

@@ -1,29 +1,85 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { formatINR, handleImageError, PLACEHOLDER_IMAGE_URL } from '../utils/format';
-import { getRecentlyViewed, RECENTLY_VIEWED_KEY } from '../utils/recentlyViewed';
+import api from '../utils/api';
+import {
+  formatINR,
+  handleImageError,
+  PLACEHOLDER_IMAGE_URL,
+  shouldShowColorSwatches,
+} from '../utils/format';
+import {
+  getRecentlyViewed,
+  RECENTLY_VIEWED_KEY,
+  syncRecentlyViewedWithCatalog,
+} from '../utils/recentlyViewed';
 
-const RecentlyViewed = ({ excludeProductId = null, refreshKey = '' }) => {
-  const [items, setItems] = useState(() =>
-    getRecentlyViewed(excludeProductId)
-  );
+const RecentlyViewed = ({
+  excludeProductId = null,
+  refreshKey = '',
+  liveProducts = null,
+  productsLoaded = false,
+}) => {
+  const [items, setItems] = useState([]);
+  const [validated, setValidated] = useState(false);
 
   useEffect(() => {
-    setItems(getRecentlyViewed(excludeProductId));
-  }, [excludeProductId, refreshKey]);
+    let active = true;
+
+    if (liveProducts !== null) {
+      if (!productsLoaded) return undefined;
+      const synced = syncRecentlyViewedWithCatalog(liveProducts, excludeProductId);
+      setItems(synced);
+      setValidated(true);
+      return undefined;
+    }
+
+    const cached = getRecentlyViewed(excludeProductId);
+    if (cached.length === 0) {
+      setItems([]);
+      setValidated(true);
+      return undefined;
+    }
+
+    const validateAgainstCatalog = async () => {
+      try {
+        const { data } = await api.get('/products');
+        if (!active) return;
+        const synced = syncRecentlyViewedWithCatalog(
+          data?.products || [],
+          excludeProductId
+        );
+        setItems(synced);
+      } catch {
+        if (active) {
+          setItems(getRecentlyViewed(excludeProductId));
+        }
+      } finally {
+        if (active) setValidated(true);
+      }
+    };
+
+    validateAgainstCatalog();
+    return () => {
+      active = false;
+    };
+  }, [excludeProductId, refreshKey, liveProducts, productsLoaded]);
 
   useEffect(() => {
     const onStorage = (e) => {
       if (!e.key || e.key === RECENTLY_VIEWED_KEY) {
-        setItems(getRecentlyViewed(excludeProductId));
+        if (liveProducts !== null && productsLoaded) {
+          setItems(syncRecentlyViewedWithCatalog(liveProducts, excludeProductId));
+        } else {
+          setItems(getRecentlyViewed(excludeProductId));
+        }
       }
     };
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
-  }, [excludeProductId]);
+  }, [excludeProductId, liveProducts, productsLoaded]);
 
-  // Hide automatically if fewer than 2 items exist
-  if (items.length < 2) {
+  // Hide until validated against live catalog and when fewer than 2 valid items remain
+  if (!validated || items.length < 2) {
     return null;
   }
 
@@ -52,7 +108,7 @@ const RecentlyViewed = ({ excludeProductId = null, refreshKey = '' }) => {
             item.colorVariants?.[0]?.images?.[0] ||
             item.image ||
             PLACEHOLDER_IMAGE_URL;
-          const displayName = item.name || item.title || 'Atelier Piece';
+          const displayName = item.name || item.title || 'Aurel Piece';
 
           return (
             <Link
@@ -82,7 +138,8 @@ const RecentlyViewed = ({ excludeProductId = null, refreshKey = '' }) => {
                     {formatINR(item.price)}
                   </span>
                 </div>
-                {Array.isArray(item.colorVariants) &&
+                {shouldShowColorSwatches(item) &&
+                  Array.isArray(item.colorVariants) &&
                   item.colorVariants.length > 0 && (
                     <div className="flex items-center gap-1 pt-0.5">
                       {item.colorVariants.slice(0, 4).map((cv) => (

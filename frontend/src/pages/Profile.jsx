@@ -154,7 +154,7 @@ const Profile = () => {
       <div className="border-b border-[#E5E0D8] pb-8 mb-10 flex flex-col md:flex-row md:items-end justify-between gap-6">
         <div>
           <span className="font-caption uppercase tracking-[0.2em] text-[#666666] block mb-2">
-            Atelier Client Ledger
+            Aurel Client Ledger
           </span>
           <h1 className="font-headline-lg text-[#1A1A1A]">
             {user?.name}
@@ -190,7 +190,7 @@ const Profile = () => {
           </span>
           <p className="font-headline-sm text-[#1A1A1A]">
             Thank you. Order #{newOrderId.slice(-6).toUpperCase()} has been
-            entered into our atelier dispatch queue.
+            entered into our Aurel dispatch queue.
           </p>
         </div>
       )}
@@ -629,7 +629,7 @@ const Profile = () => {
                 'PAID' ? (
                 <>
                   Are you sure you want to cancel this order? Reserved garments
-                  will be returned to the Atelier archive and an{' '}
+                  will be returned to the Aurel archive and an{' '}
                   <span className="font-medium text-[#1A1A1A]">
                     instant Razorpay refund of{' '}
                     {formatINR(cancelTarget.totalAmount)}
@@ -640,7 +640,7 @@ const Profile = () => {
               ) : (
                 <>
                   Are you sure you want to cancel this order? Reserved garments
-                  will be returned to the Atelier archive.
+                  will be returned to the Aurel archive.
                 </>
               )}
             </p>

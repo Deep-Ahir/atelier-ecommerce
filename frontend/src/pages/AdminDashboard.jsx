@@ -943,7 +943,7 @@ const AdminDashboard = () => {
   const handleDeleteColor = async (col) => {
     setColorError('');
     setColorSuccess('');
-    if (!window.confirm(`Remove "${col.name}" (${col.hex}) from Atelier color palette?`)) {
+    if (!window.confirm(`Remove "${col.name}" (${col.hex}) from Aurel color palette?`)) {
       return;
     }
     setDeletingColorId(col._id);
@@ -1516,7 +1516,7 @@ const AdminDashboard = () => {
   };
 
   const handleDeleteProduct = async (productId) => {
-    if (!window.confirm('Remove this garment from the Atelier archive?')) {
+    if (!window.confirm('Remove this garment from the Aurel archive?')) {
       return;
     }
     try {
@@ -1724,7 +1724,7 @@ const AdminDashboard = () => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'atelier-orders-ledger.csv';
+    a.download = 'aurel-orders-ledger.csv';
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -1737,7 +1737,7 @@ const AdminDashboard = () => {
           <div className="px-7 pt-7 pb-6 border-b border-[#E5E0D8]">
             <Link to="/" className="block">
               <span className="font-headline-sm uppercase tracking-[0.16em] text-[#1A1A1A] block">
-                Atelier
+                Aurel
               </span>
               <span className="font-caption uppercase text-[#666666] tracking-[0.24em] mt-1 block">
                 Studio Console
@@ -1791,7 +1791,7 @@ const AdminDashboard = () => {
         <div className="hidden lg:flex border-t border-[#E5E0D8] p-6 items-center justify-between">
           <div className="min-w-0">
             <p className="font-body-md font-medium text-[#1A1A1A] truncate">
-              {user?.name || 'Atelier Director'}
+              {user?.name || 'Aurel Director'}
             </p>
             <p className="font-caption uppercase tracking-[0.14em] text-[#666666] truncate">
               {user?.email}
@@ -1817,12 +1817,12 @@ const AdminDashboard = () => {
         <header className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 pb-8 border-b border-[#E5E0D8]">
           <div>
             <div className="flex items-center gap-3 font-caption uppercase tracking-[0.2em] text-[#666666]">
-              <span>Atelier Management / {activeTab}</span>
+              <span>Aurel Management / {activeTab}</span>
               <span>•</span>
               <span>Milan Studio Active</span>
             </div>
             <h1 className="font-headline-lg lg:font-display-lg text-[#1A1A1A] mt-2">
-              Atelier Overview &amp; Archive Velocity
+              Aurel Overview &amp; Archive Velocity
             </h1>
           </div>
 
@@ -2890,7 +2890,7 @@ const AdminDashboard = () => {
 
             {loading ? (
               <div className="p-12 text-center font-caption uppercase tracking-[0.16em] text-[#666666]">
-                Synchronizing Atelier Ledger...
+                Synchronizing Aurel Ledger...
               </div>
             ) : filteredOrders.length === 0 ? (
               <div className="p-12 text-center font-body-md text-[#666666]">
@@ -3102,7 +3102,7 @@ const AdminDashboard = () => {
             <div className="flex items-start justify-between pb-4 border-b border-[#E5E0D8] mb-6">
               <div>
                 <span className="font-caption uppercase tracking-[0.18em] text-[#666666] block">
-                  Atelier Archive Entry
+                  Aurel Archive Entry
                 </span>
                 <h3 className="font-headline-sm text-[#1A1A1A]">
                   {editingProductId ? 'Edit Piece' : 'Add New Piece'}

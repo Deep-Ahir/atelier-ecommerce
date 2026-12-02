@@ -46,7 +46,7 @@ const Auth = () => {
       <div className="w-full max-w-md bg-[#FFFFFF] border border-[#E5E0D8] p-8 sm:p-10">
         <div className="mb-8 border-b border-[#E5E0D8] pb-6">
           <span className="font-caption uppercase tracking-[0.2em] text-[#666666] block mb-2">
-            Atelier Private Client Access
+            Aurel Private Client Access
           </span>
           <h1 className="font-headline-lg text-[#1A1A1A]">
             {mode === 'login' ? 'Sign In' : 'Create Account'}
@@ -117,7 +117,7 @@ const Auth = () => {
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="CLIENT@ATELIER.IN"
+              placeholder="CLIENT@AUREL.IN"
               className="w-full bg-transparent border-b border-[#E5E0D8] focus:border-[#1A1A1A] py-2 font-body-md text-[#1A1A1A] focus:outline-none"
             />
           </div>
@@ -145,7 +145,7 @@ const Auth = () => {
             {submitting
               ? 'Authenticating...'
               : mode === 'login'
-              ? 'Enter Atelier'
+              ? 'Enter Aurel'
               : 'Register Client Profile'}
           </button>
         </form>

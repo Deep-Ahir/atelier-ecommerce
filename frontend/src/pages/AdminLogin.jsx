@@ -52,7 +52,7 @@ const AdminLogin = ({ accessDenied = false }) => {
           <div className="flex items-center gap-2 text-[#666666] mb-2">
             <Shield className="w-3.5 h-3.5" strokeWidth={1.35} />
             <span className="font-caption uppercase tracking-[0.2em]">
-              Atelier Management Access
+              Aurel Management Access
             </span>
           </div>
           <h1 className="font-headline-lg text-[#1A1A1A]">
@@ -86,7 +86,7 @@ const AdminLogin = ({ accessDenied = false }) => {
               autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="ADMIN@ATELIER.IN"
+              placeholder="ADMIN@AUREL.IN"
               className="w-full bg-transparent border-b border-[#E5E0D8] focus:border-[#1A1A1A] py-2 font-body-md text-[#1A1A1A] focus:outline-none"
             />
           </div>
@@ -125,7 +125,7 @@ const AdminLogin = ({ accessDenied = false }) => {
             <span>Return to Storefront</span>
           </Link>
           <span className="font-caption uppercase tracking-[0.16em] text-[#8A857C]">
-            Atelier Archive
+            Aurel Archive
           </span>
         </div>
       </div>

@@ -201,7 +201,7 @@ const Navbar = () => {
               />
             </svg>
             <span className="font-serif text-[22px] tracking-[0.14em] text-[#1A1A1A] uppercase">
-              Atelier
+              Aurel
             </span>
           </Link>
 
@@ -284,7 +284,7 @@ const Navbar = () => {
           {isAdmin && (
             <Link
               to={ADMIN_PATH}
-              title="Atelier Studio Console"
+              title="Aurel Studio Console"
               className="hidden sm:inline-flex items-center gap-1.5 font-caption uppercase tracking-[0.16em] border border-[#1A1A1A] px-2.5 py-1 text-[#1A1A1A] hover:bg-[#1A1A1A] hover:text-white transition-colors"
             >
               <Shield className="w-3.5 h-3.5" strokeWidth={1.35} />
