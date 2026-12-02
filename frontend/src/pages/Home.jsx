@@ -92,14 +92,6 @@ const NEW_IN_SPOTLIGHTS = [
   },
 ];
 
-const GROUP_HEADINGS = {
-  Topwear: 'TOPWEAR',
-  'Bottomwear & Outerwear': 'OUTERWEAR & BOTTOMS',
-  Accessories: 'ACCESSORIES',
-};
-
-const GROUP_ORDER = ['Topwear', 'Bottomwear & Outerwear', 'Accessories'];
-
 const HERO_CACHE_KEY = 'atelier_hero_slides';
 
 const readCachedHeroSlides = () => {
@@ -275,7 +267,7 @@ const Home = () => {
         rawFabric && rawFabric.length <= 36
           ? rawFabric
           : [prod.department, prod.category].filter(Boolean).join(' • ') ||
-            'NEW SEASON';
+          'NEW SEASON';
 
       return {
         id: prod._id || `spotlight-${idx}`,
@@ -349,7 +341,7 @@ const Home = () => {
     }
   }, [canScrollSpotlight, activeSpotlight]);
 
-  // Derived Section D: Grouped Category Tiles (TOPWEAR, OUTERWEAR & BOTTOMS, ACCESSORIES)
+  // Derived Section D: Dynamically Grouped Category Tiles sorted by displayOrder
   const groupedCategorySections = useMemo(() => {
     const filtered =
       categoryDeptFilter === 'ALL'
@@ -362,11 +354,12 @@ const Home = () => {
     [...filtered]
       .sort((a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0))
       .forEach((cat) => {
-        const groupName = cat.group || 'Topwear';
+        const groupName = String(cat.group || 'Collection').trim() || 'Collection';
+        const groupBucketKey = groupName.toLowerCase();
         const dedupeKey =
           categoryDeptFilter === 'ALL'
-            ? `${groupName}::${String(cat.name || '').toLowerCase()}`
-            : `${groupName}::${cat.parentDepartment}::${String(cat.name || '').toLowerCase()}`;
+            ? `${groupBucketKey}::${String(cat.name || '').toLowerCase()}`
+            : `${groupBucketKey}::${cat.parentDepartment}::${String(cat.name || '').toLowerCase()}`;
         if (seenKeys.has(dedupeKey)) return;
         seenKeys.add(dedupeKey);
 
@@ -384,24 +377,24 @@ const Home = () => {
                 cat.parentDepartment
               )}&category=${encodeURIComponent(cat.name)}`;
 
-        if (!bucketMap.has(groupName)) bucketMap.set(groupName, []);
-        bucketMap.get(groupName).push({ ...cat, targetUrl });
+        if (!bucketMap.has(groupBucketKey)) {
+          bucketMap.set(groupBucketKey, {
+            label: groupName,
+            items: [],
+          });
+        }
+        bucketMap.get(groupBucketKey).items.push({ ...cat, targetUrl });
       });
 
-    const orderedGroups = [...GROUP_ORDER];
-    for (const grp of bucketMap.keys()) {
-      if (!orderedGroups.includes(grp)) orderedGroups.push(grp);
-    }
-
-    return orderedGroups
-      .filter((grp) => (bucketMap.get(grp) || []).length > 0)
-      .map((grp) => ({
-        groupKey: grp,
-        heading: GROUP_HEADINGS[grp] || grp.toUpperCase(),
-        items: bucketMap.get(grp),
+    return Array.from(bucketMap.entries())
+      .filter(([, bucket]) => bucket.items.length > 0)
+      .map(([groupKey, bucket]) => ({
+        groupKey,
+        heading: bucket.label.toUpperCase(),
+        items: bucket.items,
         allUrl:
           categoryDeptFilter === 'ALL'
-            ? `/catalog?category=${encodeURIComponent(bucketMap.get(grp)[0]?.name || '')}`
+            ? `/catalog?category=${encodeURIComponent(bucket.items[0]?.name || '')}`
             : `/catalog?gender=${encodeURIComponent(categoryDeptFilter)}`,
       }));
   }, [categories, categoryDeptFilter]);
@@ -469,9 +462,8 @@ const Home = () => {
               e.stopPropagation();
               setActiveSlide(idx);
             }}
-            className={`h-2 rounded-full transition-all duration-300 ${
-              isDotActive ? 'w-7 bg-white' : 'w-2 bg-white/45 hover:bg-white/80'
-            }`}
+            className={`h-2 rounded-full transition-all duration-300 ${isDotActive ? 'w-7 bg-white' : 'w-2 bg-white/45 hover:bg-white/80'
+              }`}
           />
         );
       })}
@@ -488,119 +480,117 @@ const Home = () => {
             className="w-full aspect-[16/9] md:aspect-[21/9] max-h-[76vh] bg-[#EAE5DD] border border-[#E5E0D8] animate-pulse"
           />
         ) : (
-        <div
-          role="button"
-          tabIndex={0}
-          aria-label={`Explore ${currentSlide?.title || 'Collection'}`}
-          onClick={handleSlideNavigate}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              handleSlideNavigate();
-            }
-          }}
-          onMouseEnter={() => setIsHeroPaused(true)}
-          onMouseLeave={() => setIsHeroPaused(false)}
-          onTouchStart={handleTouchStart}
-          onTouchEnd={handleTouchEnd}
-          className="w-full aspect-[16/9] md:aspect-[21/9] max-h-[76vh] relative overflow-hidden bg-[#EAE5DD] border border-[#E5E0D8] group cursor-pointer"
-        >
-          {heroSlides.map((slide, idx) => {
-            const isActive = idx === activeSlide;
-            const slideKey = slide._id || slide.imageUrl || String(idx);
-            const imgKey = slide.imageUrl || slideKey;
-            const isImgLoaded = Boolean(loadedHeroImages[imgKey]);
-            return (
-              <div
-                key={slideKey}
-                aria-hidden={!isActive}
-                className={`absolute inset-0 transition-opacity duration-1000 ease-in-out ${
-                  isActive ? 'opacity-100 z-10' : 'opacity-0 z-0 pointer-events-none'
-                }`}
-              >
-                <img
-                  src={slide.imageUrl}
-                  alt={slide.title || 'Atelier Editorial'}
-                  onLoad={() =>
-                    setLoadedHeroImages((prev) =>
-                      prev[imgKey] ? prev : { ...prev, [imgKey]: true }
-                    )
-                  }
-                  onError={(e) => {
-                    handleImageError(e);
-                    setLoadedHeroImages((prev) =>
-                      prev[imgKey] ? prev : { ...prev, [imgKey]: true }
-                    );
-                  }}
-                  className={`w-full h-full object-cover object-center bg-[#EAE5DD] transition-opacity duration-500 ${
-                    isImgLoaded ? 'opacity-100' : 'opacity-0'
-                  }`}
-                />
-                <div className="absolute inset-0 bg-gradient-to-r from-black/60 via-black/25 to-transparent" />
-                <div className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-black/45 to-transparent pointer-events-none" />
-              </div>
-            );
-          })}
-
-          {/* Editorial Overlay Copy */}
-          <div className="relative z-20 h-full flex flex-col justify-between p-5 sm:p-10 lg:p-14">
-            <div className="max-w-2xl text-white pt-1 sm:pt-3">
-              <span className="font-caption tracking-[0.26em] uppercase text-[#E9E8E5] block mb-1.5 sm:mb-2">
-                {currentSlide?.eyebrow || 'EXPLORE'}
-              </span>
-              <h1 className="font-display-lg-mobile lg:font-display-lg font-normal uppercase tracking-tight">
-                {currentSlide?.title}
-              </h1>
-              <div className="mt-3 sm:mt-4">
-                <Link
-                  to={currentSlide?.linkUrl || '/catalog'}
-                  onClick={(e) => e.stopPropagation()}
-                  className="inline-flex items-center gap-2 font-label-sm uppercase tracking-[0.18em] text-white border-b border-white pb-1 hover:opacity-75 transition-opacity"
+          <div
+            role="button"
+            tabIndex={0}
+            aria-label={`Explore ${currentSlide?.title || 'Collection'}`}
+            onClick={handleSlideNavigate}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                handleSlideNavigate();
+              }
+            }}
+            onMouseEnter={() => setIsHeroPaused(true)}
+            onMouseLeave={() => setIsHeroPaused(false)}
+            onTouchStart={handleTouchStart}
+            onTouchEnd={handleTouchEnd}
+            className="w-full aspect-[16/9] md:aspect-[21/9] max-h-[76vh] relative overflow-hidden bg-[#EAE5DD] border border-[#E5E0D8] group cursor-pointer"
+          >
+            {heroSlides.map((slide, idx) => {
+              const isActive = idx === activeSlide;
+              const slideKey = slide._id || slide.imageUrl || String(idx);
+              const imgKey = slide.imageUrl || slideKey;
+              const isImgLoaded = Boolean(loadedHeroImages[imgKey]);
+              return (
+                <div
+                  key={slideKey}
+                  aria-hidden={!isActive}
+                  className={`absolute inset-0 transition-opacity duration-1000 ease-in-out ${isActive ? 'opacity-100 z-10' : 'opacity-0 z-0 pointer-events-none'
+                    }`}
                 >
-                  <span>Shop Selection</span>
-                  <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.35} />
-                </Link>
+                  <img
+                    src={slide.imageUrl}
+                    alt={slide.title || 'Atelier Editorial'}
+                    onLoad={() =>
+                      setLoadedHeroImages((prev) =>
+                        prev[imgKey] ? prev : { ...prev, [imgKey]: true }
+                      )
+                    }
+                    onError={(e) => {
+                      handleImageError(e);
+                      setLoadedHeroImages((prev) =>
+                        prev[imgKey] ? prev : { ...prev, [imgKey]: true }
+                      );
+                    }}
+                    className={`w-full h-full object-cover object-center bg-[#EAE5DD] transition-opacity duration-500 ${isImgLoaded ? 'opacity-100' : 'opacity-0'
+                      }`}
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-r from-black/60 via-black/25 to-transparent" />
+                  <div className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-black/45 to-transparent pointer-events-none" />
+                </div>
+              );
+            })}
+
+            {/* Editorial Overlay Copy */}
+            <div className="relative z-20 h-full flex flex-col justify-between p-5 sm:p-10 lg:p-14">
+              <div className="max-w-2xl text-white pt-1 sm:pt-3">
+                <span className="font-caption tracking-[0.26em] uppercase text-[#E9E8E5] block mb-1.5 sm:mb-2">
+                  {currentSlide?.eyebrow || 'EXPLORE'}
+                </span>
+                <h1 className="font-display-lg-mobile lg:font-display-lg font-normal uppercase tracking-tight">
+                  {currentSlide?.title}
+                </h1>
+                <div className="mt-3 sm:mt-4">
+                  <Link
+                    to={currentSlide?.linkUrl || '/catalog'}
+                    onClick={(e) => e.stopPropagation()}
+                    className="inline-flex items-center gap-2 font-label-sm uppercase tracking-[0.18em] text-white border-b border-white pb-1 hover:opacity-75 transition-opacity"
+                  >
+                    <span>Shop Selection</span>
+                    <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.35} />
+                  </Link>
+                </div>
+              </div>
+
+              <div className="flex flex-col items-center text-center gap-2.5 sm:gap-3 pb-1">
+                {currentSlide?.subtitle && (
+                  <p className="font-label-sm uppercase tracking-[0.22em] text-[#FAF9F6]">
+                    {currentSlide.subtitle}
+                  </p>
+                )}
+                {renderHeroDots()}
               </div>
             </div>
 
-            <div className="flex flex-col items-center text-center gap-2.5 sm:gap-3 pb-1">
-              {currentSlide?.subtitle && (
-                <p className="font-label-sm uppercase tracking-[0.22em] text-[#FAF9F6]">
-                  {currentSlide.subtitle}
-                </p>
-              )}
-              {renderHeroDots()}
-            </div>
+            {/* Subtle Left / Right Navigation Arrows */}
+            {heroSlides.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  onClick={handlePrevSlide}
+                  aria-label="Previous slide"
+                  className="hidden sm:flex items-center justify-center absolute left-4 top-1/2 -translate-y-1/2 z-30 w-10 h-10 bg-black/35 hover:bg-black/60 text-white border border-white/25 backdrop-blur-sm opacity-0 group-hover:opacity-100 transition-opacity duration-300"
+                >
+                  <ChevronLeft className="w-4 h-4" strokeWidth={1.35} />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleNextSlide}
+                  aria-label="Next slide"
+                  className="hidden sm:flex items-center justify-center absolute right-4 top-1/2 -translate-y-1/2 z-30 w-10 h-10 bg-black/35 hover:bg-black/60 text-white border border-white/25 backdrop-blur-sm opacity-0 group-hover:opacity-100 transition-opacity duration-300"
+                >
+                  <ChevronRight className="w-4 h-4" strokeWidth={1.35} />
+                </button>
+              </>
+            )}
+
+            {/* Bottom-Right Slide Counter */}
+            <span className="hidden sm:block absolute bottom-6 right-6 sm:bottom-10 sm:right-10 lg:bottom-14 lg:right-14 z-30 font-caption uppercase tracking-[0.2em] text-white/85 tabular-nums pointer-events-none">
+              {String(activeSlide + 1).padStart(2, '0')} /{' '}
+              {String(heroSlides.length).padStart(2, '0')}
+            </span>
           </div>
-
-          {/* Subtle Left / Right Navigation Arrows */}
-          {heroSlides.length > 1 && (
-            <>
-              <button
-                type="button"
-                onClick={handlePrevSlide}
-                aria-label="Previous slide"
-                className="hidden sm:flex items-center justify-center absolute left-4 top-1/2 -translate-y-1/2 z-30 w-10 h-10 bg-black/35 hover:bg-black/60 text-white border border-white/25 backdrop-blur-sm opacity-0 group-hover:opacity-100 transition-opacity duration-300"
-              >
-                <ChevronLeft className="w-4 h-4" strokeWidth={1.35} />
-              </button>
-              <button
-                type="button"
-                onClick={handleNextSlide}
-                aria-label="Next slide"
-                className="hidden sm:flex items-center justify-center absolute right-4 top-1/2 -translate-y-1/2 z-30 w-10 h-10 bg-black/35 hover:bg-black/60 text-white border border-white/25 backdrop-blur-sm opacity-0 group-hover:opacity-100 transition-opacity duration-300"
-              >
-                <ChevronRight className="w-4 h-4" strokeWidth={1.35} />
-              </button>
-            </>
-          )}
-
-          {/* Bottom-Right Slide Counter */}
-          <span className="hidden sm:block absolute bottom-6 right-6 sm:bottom-10 sm:right-10 lg:bottom-14 lg:right-14 z-30 font-caption uppercase tracking-[0.2em] text-white/85 tabular-nums pointer-events-none">
-            {String(activeSlide + 1).padStart(2, '0')} /{' '}
-            {String(heroSlides.length).padStart(2, '0')}
-          </span>
-        </div>
         )}
       </section>
 
@@ -630,176 +620,173 @@ const Home = () => {
 
       {/* Section B: NEW IN — 3-Card Curated Lookbook Auto-Scroll Carousel */}
       {(loading || spotlightSlides.length > 0) && (
-      <section className="w-full px-5 lg:px-12 py-12 sm:py-16">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
-          <div>
-            <span className="font-caption uppercase tracking-[0.22em] text-[#666666] block mb-1.5">
-              Seasonal Highlights
-            </span>
-            <h2 className="font-headline-lg text-[#1A1A1A] uppercase tracking-[0.06em]">
-              NEW IN
-            </h2>
-          </div>
-
-          <div className="flex items-center gap-4 self-start sm:self-auto">
-            {canScrollSpotlight && (
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  aria-label="Previous NEW IN look"
-                  onClick={handleSpotlightPrev}
-                  className="w-8 h-8 border border-[#E5E0D8] bg-[#FFFFFF] text-[#1A1A1A] hover:border-[#1A1A1A] flex items-center justify-center transition-colors"
-                >
-                  <ChevronLeft className="w-4 h-4" strokeWidth={1.35} />
-                </button>
-                <button
-                  type="button"
-                  aria-label="Next NEW IN look"
-                  onClick={handleSpotlightNext}
-                  className="w-8 h-8 border border-[#E5E0D8] bg-[#FFFFFF] text-[#1A1A1A] hover:border-[#1A1A1A] flex items-center justify-center transition-colors"
-                >
-                  <ChevronRight className="w-4 h-4" strokeWidth={1.35} />
-                </button>
-              </div>
-            )}
-            <Link
-              to="/catalog"
-              className="inline-flex items-center gap-1.5 font-label-lg uppercase tracking-[0.16em] text-[#1A1A1A] border-b border-[#1A1A1A] pb-1 hover:opacity-60 transition-opacity"
-            >
-              <span>SHOP ALL</span>
-              <ArrowRight className="w-4 h-4" strokeWidth={1.35} />
-            </Link>
-          </div>
-        </div>
-
-        {loading && allProducts.length === 0 ? (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {[1, 2, 3].map((n) => (
-              <div
-                key={n}
-                aria-label="Loading seasonal highlights"
-                className={`aspect-[3/4] w-full bg-[#EAE5DD] border border-[#E5E0D8] animate-pulse ${
-                  n > 1 ? 'hidden md:block' : ''
-                }`}
-              />
-            ))}
-          </div>
-        ) : (
-          <div
-            onMouseEnter={() => setIsSpotlightPaused(true)}
-            onMouseLeave={() => setIsSpotlightPaused(false)}
-            onTouchStart={(e) => {
-              setIsSpotlightPaused(true);
-              spotlightTouchStartXRef.current = e.touches[0].clientX;
-            }}
-            onTouchEnd={(e) => {
-              setIsSpotlightPaused(false);
-              if (spotlightTouchStartXRef.current === null) return;
-              const diff =
-                e.changedTouches[0].clientX - spotlightTouchStartXRef.current;
-              spotlightTouchStartXRef.current = null;
-              if (Math.abs(diff) < 40 || !canScrollSpotlight) return;
-              if (diff < 0) {
-                handleSpotlightNext();
-              } else {
-                handleSpotlightPrev();
-              }
-            }}
-            className="relative group"
-          >
-            {/* Overflow Container */}
-            <div className="overflow-hidden w-full">
-              <div
-                onTransitionEnd={handleSpotlightTransitionEnd}
-                style={{
-                  transform: isDesktopSpotlight
-                    ? `translateX(calc(-${activeSpotlight} * ((100% + 24px) / 3)))`
-                    : `translateX(calc(-${activeSpotlight} * (100% + 16px)))`,
-                }}
-                className={`flex gap-4 md:gap-6 ${
-                  isSpotlightInstant
-                    ? 'transition-none'
-                    : 'transition-transform duration-700 ease-in-out'
-                }`}
-              >
-                {spotlightTrackItems.map((item, idx) => (
-                  <Link
-                    key={`${item.id}-${idx}`}
-                    to={item.linkUrl || '/catalog'}
-                    className="w-full md:w-[calc(33.333%-16px)] shrink-0 group/card relative aspect-[3/4] overflow-hidden bg-[#F3EFEA] border border-[#E5E0D8] block"
-                  >
-                    <img
-                      src={item.imageUrl}
-                      alt={item.title}
-                      onError={handleImageError}
-                      className="w-full h-full object-cover object-top bg-[#F3EFEA] transition-transform duration-700 ease-out group-hover/card:scale-105"
-                    />
-                    <div className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-black/80 via-black/35 to-transparent pointer-events-none" />
-                    <div className="absolute inset-x-0 bottom-0 z-10 p-6 flex flex-col justify-end text-left pointer-events-none">
-                      <span className="font-caption uppercase tracking-[0.22em] text-white/85 mb-1.5">
-                        {item.eyebrow}
-                      </span>
-                      <h3 className="font-serif text-xl lg:text-2xl text-white uppercase tracking-[0.04em] leading-snug">
-                        {item.title}
-                      </h3>
-                      <p className="font-caption uppercase tracking-[0.16em] text-white/85 mt-2">
-                        {item.subtitle}
-                      </p>
-                    </div>
-                  </Link>
-                ))}
-              </div>
+        <section className="w-full px-5 lg:px-12 py-12 sm:py-16">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
+            <div>
+              <span className="font-caption uppercase tracking-[0.22em] text-[#666666] block mb-1.5">
+                Seasonal Highlights
+              </span>
+              <h2 className="font-headline-lg text-[#1A1A1A] uppercase tracking-[0.06em]">
+                NEW IN
+              </h2>
             </div>
 
-            {/* Subtle Manual Left / Right Navigation Arrows */}
-            {canScrollSpotlight && (
-              <>
-                <button
-                  type="button"
-                  aria-label="Previous NEW IN look"
-                  onClick={handleSpotlightPrev}
-                  className="flex items-center justify-center absolute left-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 bg-[#FAF9F6]/90 hover:bg-[#1A1A1A] text-[#1A1A1A] hover:text-[#FAF9F6] border border-[#E5E0D8] transition-all duration-200 md:opacity-0 md:group-hover:opacity-100"
-                >
-                  <ChevronLeft className="w-4 h-4" strokeWidth={1.35} />
-                </button>
-                <button
-                  type="button"
-                  aria-label="Next NEW IN look"
-                  onClick={handleSpotlightNext}
-                  className="flex items-center justify-center absolute right-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 bg-[#FAF9F6]/90 hover:bg-[#1A1A1A] text-[#1A1A1A] hover:text-[#FAF9F6] border border-[#E5E0D8] transition-all duration-200 md:opacity-0 md:group-hover:opacity-100"
-                >
-                  <ChevronRight className="w-4 h-4" strokeWidth={1.35} />
-                </button>
-              </>
-            )}
-
-            {/* Pagination Dots */}
-            {canScrollSpotlight && (
-              <div className="flex items-center justify-center gap-2.5 mt-6">
-                {spotlightSlides.map((item, idx) => {
-                  const activeDotIdx = activeSpotlight % spotlightSlides.length;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      aria-label={`View ${item.title}`}
-                      onClick={() => {
-                        setIsSpotlightInstant(false);
-                        setActiveSpotlight(idx);
-                      }}
-                      className={`h-2 rounded-full transition-all duration-300 ${
-                        idx === activeDotIdx
-                          ? 'w-7 bg-[#1A1A1A]'
-                          : 'w-2 bg-[#D3CEC5] hover:bg-[#666666]'
-                      }`}
-                    />
-                  );
-                })}
-              </div>
-            )}
+            <div className="flex items-center gap-4 self-start sm:self-auto">
+              {canScrollSpotlight && (
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    aria-label="Previous NEW IN look"
+                    onClick={handleSpotlightPrev}
+                    className="w-8 h-8 border border-[#E5E0D8] bg-[#FFFFFF] text-[#1A1A1A] hover:border-[#1A1A1A] flex items-center justify-center transition-colors"
+                  >
+                    <ChevronLeft className="w-4 h-4" strokeWidth={1.35} />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Next NEW IN look"
+                    onClick={handleSpotlightNext}
+                    className="w-8 h-8 border border-[#E5E0D8] bg-[#FFFFFF] text-[#1A1A1A] hover:border-[#1A1A1A] flex items-center justify-center transition-colors"
+                  >
+                    <ChevronRight className="w-4 h-4" strokeWidth={1.35} />
+                  </button>
+                </div>
+              )}
+              <Link
+                to="/catalog"
+                className="inline-flex items-center gap-1.5 font-label-lg uppercase tracking-[0.16em] text-[#1A1A1A] border-b border-[#1A1A1A] pb-1 hover:opacity-60 transition-opacity"
+              >
+                <span>SHOP ALL</span>
+                <ArrowRight className="w-4 h-4" strokeWidth={1.35} />
+              </Link>
+            </div>
           </div>
-        )}
-      </section>
+
+          {loading && allProducts.length === 0 ? (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              {[1, 2, 3].map((n) => (
+                <div
+                  key={n}
+                  aria-label="Loading seasonal highlights"
+                  className={`aspect-[3/4] w-full bg-[#EAE5DD] border border-[#E5E0D8] animate-pulse ${n > 1 ? 'hidden md:block' : ''
+                    }`}
+                />
+              ))}
+            </div>
+          ) : (
+            <div
+              onMouseEnter={() => setIsSpotlightPaused(true)}
+              onMouseLeave={() => setIsSpotlightPaused(false)}
+              onTouchStart={(e) => {
+                setIsSpotlightPaused(true);
+                spotlightTouchStartXRef.current = e.touches[0].clientX;
+              }}
+              onTouchEnd={(e) => {
+                setIsSpotlightPaused(false);
+                if (spotlightTouchStartXRef.current === null) return;
+                const diff =
+                  e.changedTouches[0].clientX - spotlightTouchStartXRef.current;
+                spotlightTouchStartXRef.current = null;
+                if (Math.abs(diff) < 40 || !canScrollSpotlight) return;
+                if (diff < 0) {
+                  handleSpotlightNext();
+                } else {
+                  handleSpotlightPrev();
+                }
+              }}
+              className="relative group"
+            >
+              {/* Overflow Container */}
+              <div className="overflow-hidden w-full">
+                <div
+                  onTransitionEnd={handleSpotlightTransitionEnd}
+                  style={{
+                    transform: isDesktopSpotlight
+                      ? `translateX(calc(-${activeSpotlight} * ((100% + 24px) / 3)))`
+                      : `translateX(calc(-${activeSpotlight} * (100% + 16px)))`,
+                  }}
+                  className={`flex gap-4 md:gap-6 ${isSpotlightInstant
+                      ? 'transition-none'
+                      : 'transition-transform duration-700 ease-in-out'
+                    }`}
+                >
+                  {spotlightTrackItems.map((item, idx) => (
+                    <Link
+                      key={`${item.id}-${idx}`}
+                      to={item.linkUrl || '/catalog'}
+                      className="w-full md:w-[calc(33.333%-16px)] shrink-0 group/card relative aspect-[3/4] overflow-hidden bg-[#F3EFEA] border border-[#E5E0D8] block"
+                    >
+                      <img
+                        src={item.imageUrl}
+                        alt={item.title}
+                        onError={handleImageError}
+                        className="w-full h-full object-cover object-top bg-[#F3EFEA] transition-transform duration-700 ease-out group-hover/card:scale-105"
+                      />
+                      <div className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-black/80 via-black/35 to-transparent pointer-events-none" />
+                      <div className="absolute inset-x-0 bottom-0 z-10 p-6 flex flex-col justify-end text-left pointer-events-none">
+                        <span className="font-caption uppercase tracking-[0.22em] text-white/85 mb-1.5">
+                          {item.eyebrow}
+                        </span>
+                        <h3 className="font-serif text-xl lg:text-2xl text-white uppercase tracking-[0.04em] leading-snug">
+                          {item.title}
+                        </h3>
+                        <p className="font-caption uppercase tracking-[0.16em] text-white/85 mt-2">
+                          {item.subtitle}
+                        </p>
+                      </div>
+                    </Link>
+                  ))}
+                </div>
+              </div>
+
+              {/* Subtle Manual Left / Right Navigation Arrows */}
+              {canScrollSpotlight && (
+                <>
+                  <button
+                    type="button"
+                    aria-label="Previous NEW IN look"
+                    onClick={handleSpotlightPrev}
+                    className="flex items-center justify-center absolute left-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 bg-[#FAF9F6]/90 hover:bg-[#1A1A1A] text-[#1A1A1A] hover:text-[#FAF9F6] border border-[#E5E0D8] transition-all duration-200 md:opacity-0 md:group-hover:opacity-100"
+                  >
+                    <ChevronLeft className="w-4 h-4" strokeWidth={1.35} />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Next NEW IN look"
+                    onClick={handleSpotlightNext}
+                    className="flex items-center justify-center absolute right-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 bg-[#FAF9F6]/90 hover:bg-[#1A1A1A] text-[#1A1A1A] hover:text-[#FAF9F6] border border-[#E5E0D8] transition-all duration-200 md:opacity-0 md:group-hover:opacity-100"
+                  >
+                    <ChevronRight className="w-4 h-4" strokeWidth={1.35} />
+                  </button>
+                </>
+              )}
+
+              {/* Pagination Dots */}
+              {canScrollSpotlight && (
+                <div className="flex items-center justify-center gap-2.5 mt-6">
+                  {spotlightSlides.map((item, idx) => {
+                    const activeDotIdx = activeSpotlight % spotlightSlides.length;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        aria-label={`View ${item.title}`}
+                        onClick={() => {
+                          setIsSpotlightInstant(false);
+                          setActiveSpotlight(idx);
+                        }}
+                        className={`h-2 rounded-full transition-all duration-300 ${idx === activeDotIdx
+                            ? 'w-7 bg-[#1A1A1A]'
+                            : 'w-2 bg-[#D3CEC5] hover:bg-[#666666]'
+                          }`}
+                      />
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+        </section>
       )}
 
       {/* Section D: Visual Category Tile Grids (TOPWEAR, OUTERWEAR & BOTTOMS, ACCESSORIES) */}
@@ -822,19 +809,18 @@ const Home = () => {
                   dept === 'ALL'
                     ? 'ALL'
                     : dept === 'WOMEN'
-                    ? 'Women'
-                    : 'Men';
+                      ? 'Women'
+                      : 'Men';
                 const isSelected = categoryDeptFilter === label;
                 return (
                   <button
                     key={dept}
                     type="button"
                     onClick={() => setCategoryDeptFilter(label)}
-                    className={`px-4 py-1.5 font-caption uppercase tracking-[0.16em] border transition-colors ${
-                      isSelected
+                    className={`px-4 py-1.5 font-caption uppercase tracking-[0.16em] border transition-colors ${isSelected
                         ? 'border-[#1A1A1A] bg-[#1A1A1A] text-[#FAF9F6]'
                         : 'border-[#E5E0D8] bg-[#FFFFFF] text-[#1A1A1A] hover:border-[#1A1A1A]'
-                    }`}
+                      }`}
                   >
                     {dept}
                   </button>
@@ -940,11 +926,10 @@ const Home = () => {
                 key={pill}
                 type="button"
                 onClick={() => setActivePill(pill)}
-                className={`shrink-0 rounded-full px-5 py-2 font-caption uppercase tracking-[0.16em] border transition-colors ${
-                  isActive
+                className={`shrink-0 rounded-full px-5 py-2 font-caption uppercase tracking-[0.16em] border transition-colors ${isActive
                     ? 'border-[#1A1A1A] bg-[#1A1A1A] text-[#FAF9F6]'
                     : 'border-[#E5E0D8] bg-[#FFFFFF] text-[#1A1A1A] hover:border-[#1A1A1A]'
-                }`}
+                  }`}
               >
                 {pill}
               </button>

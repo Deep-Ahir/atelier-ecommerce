@@ -249,6 +249,53 @@ const updateCategory = async (req, res, next) => {
   }
 };
 
+// @desc    Rename a Home Display Group across all matching categories
+// @route   PUT /api/categories/rename-group
+// @access  Private/Admin
+const renameCategoryGroup = async (req, res, next) => {
+  try {
+    const oldGroup = String(req.body?.oldGroup || '').trim();
+    const newGroup = String(req.body?.newGroup || '').trim();
+
+    if (!oldGroup || !newGroup) {
+      res.status(400);
+      throw new Error('Both oldGroup and newGroup names are required');
+    }
+
+    if (oldGroup.toLowerCase() === newGroup.toLowerCase() && oldGroup === newGroup) {
+      res.status(400);
+      throw new Error('New group name must be different from current group name');
+    }
+
+    const categories = await Category.find({});
+    let updatedCount = 0;
+
+    for (const cat of categories) {
+      const fallback = defaultMetaMap.get(
+        `${cat.parentDepartment}::${cat.slug || slugify(cat.name, { lower: true, strict: true })}`
+      );
+      const effectiveGroup =
+        cat.group || fallback?.group || inferCategoryGroup(cat.name);
+
+      if (String(effectiveGroup).trim().toLowerCase() === oldGroup.toLowerCase()) {
+        cat.group = newGroup;
+        await cat.save();
+        updatedCount += 1;
+      }
+    }
+
+    res.status(200).json({
+      success: true,
+      oldGroup,
+      newGroup,
+      updatedCount,
+      message: `Renamed "${oldGroup}" to "${newGroup}" across ${updatedCount} categor${updatedCount === 1 ? 'y' : 'ies'}.`,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 // @desc    Delete a category (blocked if products are currently assigned to it)
 // @route   DELETE /api/categories/:id
 // @access  Private/Admin
@@ -292,5 +339,6 @@ module.exports = {
   getCategories,
   createCategory,
   updateCategory,
+  renameCategoryGroup,
   deleteCategory,
 };

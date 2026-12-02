@@ -31,7 +31,14 @@ import {
 const ORDER_STATUSES = ['Placed', 'Packed', 'Shipped', 'Delivered', 'Cancelled'];
 const PAYMENT_STATUSES = ['Pending', 'Paid', 'Failed', 'Refunded', 'Cancelled'];
 const DEPARTMENTS = ['Men', 'Women'];
-const CATEGORY_GROUPS = ['Topwear', 'Bottomwear & Outerwear', 'Accessories'];
+const DEFAULT_CATEGORY_GROUPS = [
+  'Topwear',
+  'Bottomwear',
+  'Bottomwear & Outerwear',
+  'Outerwear',
+  'Accessories',
+  'Footwear',
+];
 const LAST_SEEN_ORDER_TIME_KEY = 'atelier_admin_last_seen_order_time';
 const ACK_ORDER_IDS_KEY = 'atelier_admin_ack_order_ids';
 const PENDING_ALERT_STATUSES = new Set(['Placed', 'Confirmed', 'Processing']);
@@ -193,6 +200,15 @@ const AdminDashboard = () => {
   const [editCategoryPreview, setEditCategoryPreview] = useState('');
   const [savingCategoryEdit, setSavingCategoryEdit] = useState(false);
   const [categoryEditError, setCategoryEditError] = useState('');
+
+  // Rename Home Display Group Modal State
+  const [renameGroupModalOpen, setRenameGroupModalOpen] = useState(false);
+  const [renameGroupForm, setRenameGroupForm] = useState({
+    oldGroup: '',
+    newGroup: '',
+  });
+  const [renamingGroup, setRenamingGroup] = useState(false);
+  const [renameGroupError, setRenameGroupError] = useState('');
 
   // Color Palette Manager State
   const [colorForm, setColorForm] = useState({ name: '', hex: '#1A1A1A' });
@@ -565,6 +581,20 @@ const AdminDashboard = () => {
     [categories, productForm.department]
   );
 
+  const availableCategoryGroups = useMemo(() => {
+    const map = new Map();
+    DEFAULT_CATEGORY_GROUPS.forEach((g) => {
+      map.set(g.toLowerCase(), g);
+    });
+    categories.forEach((c) => {
+      const grp = String(c.group || '').trim();
+      if (grp && !map.has(grp.toLowerCase())) {
+        map.set(grp.toLowerCase(), grp);
+      }
+    });
+    return Array.from(map.values());
+  }, [categories]);
+
   const handleCreateCategory = async (e) => {
     e.preventDefault();
     setCategoryError('');
@@ -579,7 +609,7 @@ const AdminDashboard = () => {
       formData.append('parentDepartment', categoryForm.parentDepartment);
       formData.append('name', categoryForm.name.trim());
       formData.append('description', categoryForm.description.trim());
-      formData.append('group', categoryForm.group || 'Topwear');
+      formData.append('group', categoryForm.group.trim() || 'Topwear');
       formData.append('displayOrder', String(Number(categoryForm.displayOrder) || 0));
       if (categoryFile) {
         formData.append('image', categoryFile);
@@ -641,7 +671,7 @@ const AdminDashboard = () => {
       formData.append('parentDepartment', editCategoryForm.parentDepartment);
       formData.append('name', editCategoryForm.name.trim());
       formData.append('description', editCategoryForm.description.trim());
-      formData.append('group', editCategoryForm.group || 'Topwear');
+      formData.append('group', editCategoryForm.group.trim() || 'Topwear');
       formData.append(
         'displayOrder',
         String(Number(editCategoryForm.displayOrder) || 0)
@@ -670,6 +700,50 @@ const AdminDashboard = () => {
       );
     } finally {
       setSavingCategoryEdit(false);
+    }
+  };
+
+  const openRenameGroupModal = (groupName) => {
+    setRenameGroupForm({
+      oldGroup: groupName,
+      newGroup: groupName,
+    });
+    setRenameGroupError('');
+    setRenameGroupModalOpen(true);
+  };
+
+  const handleRenameCategoryGroup = async (e) => {
+    e.preventDefault();
+    setRenameGroupError('');
+    const oldGroup = renameGroupForm.oldGroup.trim();
+    const newGroup = renameGroupForm.newGroup.trim();
+    if (!newGroup) {
+      setRenameGroupError('New Home Display Group name is required.');
+      return;
+    }
+    if (oldGroup === newGroup) {
+      setRenameGroupModalOpen(false);
+      return;
+    }
+    setRenamingGroup(true);
+    try {
+      const { data } = await api.put('/categories/rename-group', {
+        oldGroup,
+        newGroup,
+      });
+      setRenameGroupModalOpen(false);
+      setToastNotice({
+        message:
+          data?.message || `Renamed "${oldGroup}" to "${newGroup}".`,
+        tone: 'dark',
+      });
+      await fetchData();
+    } catch (err) {
+      setRenameGroupError(
+        err.response?.data?.message || 'Unable to rename category group.'
+      );
+    } finally {
+      setRenamingGroup(false);
     }
   };
 
@@ -2321,19 +2395,21 @@ const AdminDashboard = () => {
                     <label className="font-caption uppercase tracking-[0.14em] text-[#666666] block mb-1">
                       Home Display Group
                     </label>
-                    <select
+                    <input
+                      type="text"
+                      list="home-display-groups"
                       value={categoryForm.group}
                       onChange={(e) =>
                         setCategoryForm({ ...categoryForm, group: e.target.value })
                       }
+                      placeholder="Select or type custom group"
                       className="w-full bg-transparent border-b border-[#E5E0D8] focus:border-[#1A1A1A] py-2 font-body-md focus:outline-none"
-                    >
-                      {CATEGORY_GROUPS.map((grp) => (
-                        <option key={grp} value={grp}>
-                          {grp}
-                        </option>
+                    />
+                    <datalist id="home-display-groups">
+                      {availableCategoryGroups.map((grp) => (
+                        <option key={grp} value={grp} />
                       ))}
-                    </select>
+                    </datalist>
                   </div>
 
                   <div className="md:col-span-2">
@@ -2488,8 +2564,16 @@ const AdminDashboard = () => {
                                     {cat.productCount === 1 ? 'Piece' : 'Pieces'}
                                   </span>
                                   {cat.group && (
-                                    <span className="font-caption uppercase tracking-[0.1em] px-2 py-0.5 border border-[#E5E0D8] bg-[#FFFFFF] text-[#1A1A1A]">
-                                      {cat.group}
+                                    <span className="inline-flex items-center gap-1.5 font-caption uppercase tracking-[0.1em] px-2 py-0.5 border border-[#E5E0D8] bg-[#FFFFFF] text-[#1A1A1A]">
+                                      <span>{cat.group}</span>
+                                      <button
+                                        type="button"
+                                        onClick={() => openRenameGroupModal(cat.group)}
+                                        title={`Rename "${cat.group}" group across all categories`}
+                                        className="text-[#666666] hover:text-[#1A1A1A] underline text-[9px] tracking-[0.08em]"
+                                      >
+                                        Rename
+                                      </button>
                                     </span>
                                   )}
                                   <span className="font-caption uppercase tracking-[0.1em] text-[#666666] tabular-nums">
@@ -4178,7 +4262,9 @@ const AdminDashboard = () => {
                   <label className="font-caption uppercase tracking-[0.14em] text-[#666666] block mb-1">
                     Home Display Group
                   </label>
-                  <select
+                  <input
+                    type="text"
+                    list="home-display-groups"
                     value={editCategoryForm.group}
                     onChange={(e) =>
                       setEditCategoryForm({
@@ -4186,14 +4272,9 @@ const AdminDashboard = () => {
                         group: e.target.value,
                       })
                     }
+                    placeholder="Select or type custom group"
                     className="w-full bg-transparent border-b border-[#E5E0D8] focus:border-[#1A1A1A] py-2 font-body-md focus:outline-none"
-                  >
-                    {CATEGORY_GROUPS.map((grp) => (
-                      <option key={grp} value={grp}>
-                        {grp}
-                      </option>
-                    ))}
-                  </select>
+                  />
                 </div>
 
                 <div>
@@ -4239,6 +4320,80 @@ const AdminDashboard = () => {
                 className="w-full bg-[#1A1A1A] text-white font-label-lg uppercase tracking-[0.16em] py-4 hover:bg-[#333333] transition-colors disabled:bg-[#747878]"
               >
                 {savingCategoryEdit ? 'Saving Category...' : 'Save Category'}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Rename Home Display Group Modal */}
+      {renameGroupModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-[#1A1A1A]/50 backdrop-blur-[2px]"
+            onClick={() => !renamingGroup && setRenameGroupModalOpen(false)}
+          />
+          <div className="relative z-10 w-full max-w-md bg-[#FFFFFF] border border-[#E5E0D8] p-8">
+            <div className="flex items-start justify-between pb-4 border-b border-[#E5E0D8] mb-5">
+              <div>
+                <span className="font-caption uppercase tracking-[0.18em] text-[#666666] block mb-1">
+                  Global Group Update
+                </span>
+                <h2 className="font-headline-sm text-[#1A1A1A]">
+                  Rename Home Display Group
+                </h2>
+              </div>
+              <button
+                type="button"
+                disabled={renamingGroup}
+                onClick={() => setRenameGroupModalOpen(false)}
+                className="text-[#1A1A1A] hover:opacity-60 p-1"
+              >
+                <X className="w-5 h-5" strokeWidth={1.35} />
+              </button>
+            </div>
+
+            {renameGroupError && (
+              <div className="mb-4 border border-[#BA1A1A] bg-[#FFDAD6]/40 px-4 py-3 font-body-md text-[#93000A]">
+                {renameGroupError}
+              </div>
+            )}
+
+            <form onSubmit={handleRenameCategoryGroup} className="space-y-5">
+              <div>
+                <span className="font-caption uppercase tracking-[0.14em] text-[#666666] block mb-1">
+                  Current Group
+                </span>
+                <p className="font-body-md text-[#1A1A1A] font-medium">
+                  {renameGroupForm.oldGroup}
+                </p>
+              </div>
+
+              <div>
+                <label className="font-caption uppercase tracking-[0.14em] text-[#666666] block mb-1">
+                  New Home Display Group Name
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={renameGroupForm.newGroup}
+                  onChange={(e) =>
+                    setRenameGroupForm({
+                      ...renameGroupForm,
+                      newGroup: e.target.value,
+                    })
+                  }
+                  placeholder="e.g. Upper Tailoring"
+                  className="w-full bg-transparent border-b border-[#E5E0D8] focus:border-[#1A1A1A] py-2 font-body-md focus:outline-none"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={renamingGroup}
+                className="w-full bg-[#1A1A1A] text-white font-label-lg uppercase tracking-[0.16em] py-3.5 hover:bg-[#333333] transition-colors disabled:bg-[#747878]"
+              >
+                {renamingGroup ? 'Renaming Group...' : 'Rename Across Categories'}
               </button>
             </form>
           </div>
