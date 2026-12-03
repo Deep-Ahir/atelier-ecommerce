@@ -19,17 +19,25 @@ const resolvePrimaryImage = (product) => {
 };
 
 const isValidRecentEntry = (item) =>
-  Boolean(item && typeof item === 'object' && item._id && item.slug);
+  Boolean(item && typeof item === 'object' && (item._id || item.slug));
 
 const buildRecentEntry = (product) => ({
   _id: product._id,
-  slug: product.slug,
+  slug: product.slug || String(product._id || ''),
+  title: product.title || product.name || '',
   name: product.title || product.name || '',
   price: Number(product.price) || 0,
   category: product.category || '',
+  department: product.department || '',
   showColorSwatch:
     product.showColorSwatch === undefined ? true : Boolean(product.showColorSwatch),
   image: resolvePrimaryImage(product),
+  images: Array.isArray(product.images) ? product.images.slice(0, 4) : [],
+  colors: Array.isArray(product.colors)
+    ? product.colors
+    : Array.isArray(product.colorVariants)
+      ? product.colorVariants.map((cv) => cv.colorName).filter(Boolean)
+      : [],
   colorVariants: Array.isArray(product.colorVariants)
     ? product.colorVariants.map((cv) => ({
         colorName: cv.colorName || '',
@@ -63,7 +71,8 @@ export const syncRecentlyViewedWithCatalog = (
   excludeProductId = null
 ) => {
   const cachedAll = getRecentlyViewed();
-  if (!Array.isArray(liveProducts)) {
+  // Never purge localStorage before live products finish loading
+  if (!Array.isArray(liveProducts) || liveProducts.length === 0) {
     return getRecentlyViewed(excludeProductId);
   }
 
@@ -82,7 +91,7 @@ export const syncRecentlyViewedWithCatalog = (
 
   cachedAll.forEach((cached) => {
     const live =
-      byId.get(String(cached._id)) ||
+      (cached._id ? byId.get(String(cached._id)) : null) ||
       (cached.slug ? bySlug.get(String(cached.slug).toLowerCase()) : null);
     if (!live) return;
     const idKey = String(live._id);
@@ -105,7 +114,7 @@ export const syncRecentlyViewedWithCatalog = (
 };
 
 export const recordRecentlyViewed = (product) => {
-  if (!product || !product._id || !product.slug) return [];
+  if (!product || (!product._id && !product.slug)) return [];
 
   const entry = buildRecentEntry(product);
 
@@ -113,7 +122,13 @@ export const recordRecentlyViewed = (product) => {
     const existing = getRecentlyViewed();
     const updated = [
       entry,
-      ...existing.filter((item) => String(item._id) !== String(entry._id)),
+      ...existing.filter(
+        (item) =>
+          !(
+            (entry._id && String(item._id) === String(entry._id)) ||
+            (entry.slug && item.slug && String(item.slug) === String(entry.slug))
+          )
+      ),
     ].slice(0, MAX_RECENTLY_VIEWED);
 
     localStorage.setItem(RECENTLY_VIEWED_KEY, JSON.stringify(updated));

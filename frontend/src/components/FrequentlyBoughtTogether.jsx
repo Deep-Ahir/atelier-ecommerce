@@ -208,10 +208,10 @@ const FrequentlyBoughtTogether = ({
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         {/* Product Pairing Row */}
-        <div className="lg:col-span-8 flex flex-col md:flex-row items-stretch md:items-center gap-4">
+        <div className="lg:col-span-8 flex flex-col md:flex-row items-stretch gap-4">
           {/* Current Product (Locked/Checked) */}
-          <div className="flex-1 bg-[#FFFFFF] border border-[#1A1A1A] p-3.5 flex flex-col">
-            <div className="relative aspect-[3/4] bg-[#EFEEEB] overflow-hidden border border-[#E5E0D8] mb-3">
+          <div className="flex-1 min-w-0 bg-[#FFFFFF] border border-[#1A1A1A] p-3.5 flex flex-col">
+            <div className="relative aspect-[3/4] w-full shrink-0 bg-[#EFEEEB] overflow-hidden border border-[#E5E0D8] mb-3">
               <img
                 src={currentResolved?.image || PLACEHOLDER_IMAGE_URL}
                 alt={currentProduct.title}
@@ -258,7 +258,7 @@ const FrequentlyBoughtTogether = ({
                 </div>
 
                 <div
-                  className={`flex-1 bg-[#FFFFFF] border p-3.5 flex flex-col transition-colors ${
+                  className={`flex-1 min-w-0 bg-[#FFFFFF] border p-3.5 flex flex-col transition-colors ${
                     isChecked
                       ? 'border-[#1A1A1A]'
                       : 'border-[#E5E0D8] opacity-70'
@@ -266,7 +266,7 @@ const FrequentlyBoughtTogether = ({
                 >
                   <Link
                     to={`/product/${product.slug}`}
-                    className="relative aspect-[3/4] bg-[#EFEEEB] overflow-hidden border border-[#E5E0D8] mb-3 block group"
+                    className="relative aspect-[3/4] w-full shrink-0 bg-[#EFEEEB] overflow-hidden border border-[#E5E0D8] mb-3 block group"
                   >
                     <img
                       src={selection?.image || PLACEHOLDER_IMAGE_URL}

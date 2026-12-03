@@ -27,6 +27,12 @@ const RecentlyViewed = ({
 
     if (liveProducts !== null) {
       if (!productsLoaded) return undefined;
+      if (!Array.isArray(liveProducts) || liveProducts.length === 0) {
+        // Do not purge localStorage when live products array is empty
+        setItems([]);
+        setValidated(true);
+        return undefined;
+      }
       const synced = syncRecentlyViewedWithCatalog(liveProducts, excludeProductId);
       setItems(synced);
       setValidated(true);
@@ -44,10 +50,11 @@ const RecentlyViewed = ({
       try {
         const { data } = await api.get('/products');
         if (!active) return;
-        const synced = syncRecentlyViewedWithCatalog(
-          data?.products || [],
-          excludeProductId
-        );
+        const catalogProducts = data?.products || [];
+        const synced =
+          catalogProducts.length > 0
+            ? syncRecentlyViewedWithCatalog(catalogProducts, excludeProductId)
+            : getRecentlyViewed(excludeProductId);
         setItems(synced);
       } catch {
         if (active) {
@@ -67,7 +74,7 @@ const RecentlyViewed = ({
   useEffect(() => {
     const onStorage = (e) => {
       if (!e.key || e.key === RECENTLY_VIEWED_KEY) {
-        if (liveProducts !== null && productsLoaded) {
+        if (liveProducts !== null && productsLoaded && liveProducts.length > 0) {
           setItems(syncRecentlyViewedWithCatalog(liveProducts, excludeProductId));
         } else {
           setItems(getRecentlyViewed(excludeProductId));
@@ -78,8 +85,8 @@ const RecentlyViewed = ({
     return () => window.removeEventListener('storage', onStorage);
   }, [excludeProductId, liveProducts, productsLoaded]);
 
-  // Hide until validated against live catalog and when fewer than 2 valid items remain
-  if (!validated || items.length < 2) {
+  // Hide until validated against live catalog and when no valid items remain
+  if (!validated || items.length === 0) {
     return null;
   }
 
@@ -107,8 +114,11 @@ const RecentlyViewed = ({
           const primaryImage =
             item.colorVariants?.[0]?.images?.[0] ||
             item.image ||
+            (typeof item.images?.[0] === 'string'
+              ? item.images[0]
+              : item.images?.[0]?.url) ||
             PLACEHOLDER_IMAGE_URL;
-          const displayName = item.name || item.title || 'Aurel Piece';
+          const displayName = item.title || item.name || 'Aurel Piece';
 
           return (
             <Link

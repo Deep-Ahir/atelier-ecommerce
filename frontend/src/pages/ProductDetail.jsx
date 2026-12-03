@@ -109,6 +109,7 @@ const ProductDetail = () => {
         const { data } = await api.get(`/products/${slug}`);
         const prod = data.product;
         setProduct(prod);
+        recordRecentlyViewed(prod);
 
         const colors = getProductColorOptions(prod);
         const preferredColor =
@@ -140,8 +141,6 @@ const ProductDetail = () => {
         setSelectedSize(
           isOnlyOneSize ? 'ONE SIZE' : matchingSizeVariant?.size || ''
         );
-
-        recordRecentlyViewed(prod);
 
         setRecsLoading(true);
         try {
