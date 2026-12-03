@@ -53,7 +53,7 @@ const OrderConfirmation = () => {
     );
   }
 
-  const orderRef = `#ATL-${order._id.slice(-6).toUpperCase()}`;
+  const orderRef = `#AUR-${order._id.slice(-6).toUpperCase()}`;
   const taxableValue = Math.round(order.totalAmount / 1.18);
   const gstAmount = Math.max(0, order.totalAmount - taxableValue);
 

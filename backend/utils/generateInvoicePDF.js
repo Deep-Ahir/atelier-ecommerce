@@ -90,7 +90,7 @@ const generateInvoicePDF = (order) =>
           width: contentWidth,
           align: 'right',
         })
-        .text(`Order ID: #ATL-${orderIdShort}`, margin, 72, {
+        .text(`Order ID: #AUR-${orderIdShort}`, margin, 72, {
           width: contentWidth,
           align: 'right',
         })

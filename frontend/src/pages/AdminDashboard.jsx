@@ -305,7 +305,7 @@ const AdminDashboard = () => {
       )
       .map((o) => ({
         _id: o._id,
-        shortRef: `#ATL-${String(o._id).slice(-4).toUpperCase()}`,
+        shortRef: `#AUR-${String(o._id).slice(-4).toUpperCase()}`,
         customerName:
           o.shippingAddress?.fullName || o.user?.name || 'Client',
         city: o.shippingAddress?.city || '',
@@ -406,7 +406,7 @@ const AdminDashboard = () => {
           newlyArrived.forEach((o) => seenOrderIdsRef.current.add(String(o._id)));
 
           const first = newlyArrived[0];
-          const firstRef = `#ATL-${String(first._id).slice(-4).toUpperCase()}`;
+          const firstRef = `#AUR-${String(first._id).slice(-4).toUpperCase()}`;
           const noticeText =
             newlyArrived.length === 1
               ? `New Order ${firstRef} — ${formatINR(first.totalAmount)}`
@@ -2922,7 +2922,7 @@ const AdminDashboard = () => {
                         }`}
                       >
                         <td className="py-4 px-6 font-caption uppercase tracking-[0.12em] text-[#1A1A1A]">
-                          #ATL-{order._id.slice(-4).toUpperCase()}
+                          #AUR-{order._id.slice(-4).toUpperCase()}
                         </td>
                         <td className="py-4 px-4">
                           <p className="font-medium text-[#1A1A1A]">

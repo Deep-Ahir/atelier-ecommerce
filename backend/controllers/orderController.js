@@ -37,7 +37,7 @@ const dispatchPaymentStatusEmail = async ({ order, statusType }) => {
   const recipientEmail = order.user?.email;
   if (!recipientEmail) return;
 
-  const orderRef = `#ATL-${String(order._id).slice(-6).toUpperCase()}`;
+  const orderRef = `#AUR-${String(order._id).slice(-6).toUpperCase()}`;
   const amountFormatted = formatINR(order.totalAmount);
   const customerName =
     order.user?.name || order.shippingAddress?.fullName || 'Client';

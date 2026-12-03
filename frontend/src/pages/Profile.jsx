@@ -77,7 +77,7 @@ const Profile = () => {
       setOrders((prev) =>
         prev.map((o) => (o._id === cancelTarget._id ? updatedOrder : o))
       );
-      const ref = `#ATL-${cancelTarget._id.slice(-6).toUpperCase()}`;
+      const ref = `#AUR-${cancelTarget._id.slice(-6).toUpperCase()}`;
       setCancelTarget(null);
       if (updatedOrder?.paymentStatus === 'Refunded') {
         setToastMessage(
@@ -232,7 +232,7 @@ const Profile = () => {
                   <div className="flex flex-wrap items-start justify-between gap-4 pb-5 border-b border-[#E5E0D8]">
                     <div>
                       <span className="font-caption uppercase tracking-[0.16em] text-[#666666] block">
-                        Order #{order._id.slice(-6).toUpperCase()} •{' '}
+                        Order #AUR-{order._id.slice(-6).toUpperCase()} •{' '}
                         {new Date(order.createdAt).toLocaleDateString('en-IN', {
                           day: '2-digit',
                           month: 'short',

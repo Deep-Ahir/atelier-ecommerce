@@ -9,6 +9,9 @@ const formatINR = (amount) => {
   }).format(num);
 };
 
+const formatOrderRef = (orderId) =>
+  `#AUR-${String(orderId || '').slice(-6).toUpperCase()}`;
+
 const escapeHtml = (value) =>
   String(value ?? '')
     .replace(/&/g, '&amp;')
@@ -20,19 +23,14 @@ const escapeHtml = (value) =>
 const createTransporter = () => {
   const user = process.env.EMAIL_USER?.trim();
   const pass = process.env.EMAIL_PASS?.trim();
-  if (!user || !pass) {
-    return null;
-  }
+  if (!user || !pass) return null;
 
   return nodemailer.createTransport({
     host: 'smtp.gmail.com',
     port: 587,
     secure: false,
     family: 4,
-    auth: {
-      user,
-      pass,
-    },
+    auth: { user, pass },
     connectionTimeout: 10000,
     greetingTimeout: 10000,
     socketTimeout: 15000,
@@ -40,7 +38,7 @@ const createTransporter = () => {
 };
 
 const buildOrderEmailHtml = ({ order, customerName, type = 'CONFIRMATION' }) => {
-  const orderRef = `#ATL-${String(order._id).slice(-6).toUpperCase()}`;
+  const orderRef = formatOrderRef(order._id);
   const isStatusUpdate = type === 'STATUS_UPDATE';
   const isCancelled = type === 'CANCELLED' || order.orderStatus === 'Cancelled';
   const status = order.orderStatus || 'Placed';
@@ -63,30 +61,28 @@ const buildOrderEmailHtml = ({ order, customerName, type = 'CONFIRMATION' }) => 
         order.paymentStatus === 'Refunded' || order.refundStatus === 'INITIATED'
           ? 'Order Cancelled & Refund Initiated'
           : 'Order Cancelled',
-      intro: `Your Aurel order (${orderRef}) has been cancelled as requested. Reserved archival stock has been returned to our studio inventory.${
-        order.paymentStatus === 'Refunded' || order.refundStatus === 'INITIATED'
-          ? ` A full refund of ${formatINR(order.totalAmount)} has been automatically initiated via Razorpay${
-              order.refundId ? ` (Refund ID: ${order.refundId})` : ''
-            } and will reflect in your original payment method within 5–7 business days.`
+      intro: `Your Aurel order (${orderRef}) has been cancelled as requested. Reserved archival stock has been returned to our studio inventory.${order.paymentStatus === 'Refunded' || order.refundStatus === 'INITIATED'
+          ? ` A full refund of ${formatINR(order.totalAmount)} has been automatically initiated via Razorpay${order.refundId ? ` (Refund ID: ${order.refundId})` : ''
+          } and will reflect in your original payment method within 5–7 business days.`
           : order.paymentStatus === 'Paid'
-          ? ' Any captured payment will be refunded to your original payment method within 5–7 business days.'
-          : ''
-      }`,
+            ? ' Any captured payment will be refunded to your original payment method within 5–7 business days.'
+            : ''
+        }`,
     },
   };
 
   const heading = isCancelled
     ? statusCopyMap.Cancelled.heading
     : isStatusUpdate
-    ? statusCopyMap[status]?.heading || `Order Status: ${status}`
-    : 'Acquisition Confirmed';
+      ? statusCopyMap[status]?.heading || `Order Status: ${status}`
+      : 'Acquisition Confirmed';
 
   const introCopy = isCancelled
     ? statusCopyMap.Cancelled.intro
     : isStatusUpdate
-    ? statusCopyMap[status]?.intro ||
+      ? statusCopyMap[status]?.intro ||
       `Your archival selection (${orderRef}) status has been updated to ${status}.`
-    : `Thank you for your acquisition with Aurel. Your order (${orderRef}) has been entered into our studio preparation queue.`;
+      : `Thank you for your acquisition with Aurel. Your order (${orderRef}) has been entered into our studio preparation queue.`;
 
   const itemRows = (order.items || [])
     .map(
@@ -130,7 +126,7 @@ const buildOrderEmailHtml = ({ order, customerName, type = 'CONFIRMATION' }) => 
                 AUREL
               </div>
               <div style="font-size:10px;letter-spacing:0.2em;text-transform:uppercase;color:#666666;margin-top:6px;">
-                Minimalist Luxury Ready-to-Wear • Milano / Mumbai
+                Minimalist Luxury Ready-to-Wear
               </div>
             </td>
           </tr>
@@ -204,9 +200,8 @@ const buildOrderEmailHtml = ({ order, customerName, type = 'CONFIRMATION' }) => 
           <!-- Shipping Address -->
           <tr>
             <td style="padding:24px 36px 32px 36px;">
-              ${
-                order.estimatedDeliveryDate && order.orderStatus !== 'Cancelled'
-                  ? `<div style="margin-bottom:20px;padding:14px 16px;background-color:#FAF9F6;border:1px solid #E5E0D8;">
+              ${order.estimatedDeliveryDate && order.orderStatus !== 'Cancelled'
+      ? `<div style="margin-bottom:20px;padding:14px 16px;background-color:#FAF9F6;border:1px solid #E5E0D8;">
                 <div style="font-size:10px;letter-spacing:0.18em;text-transform:uppercase;color:#666666;margin-bottom:4px;">
                   Estimated Delivery
                 </div>
@@ -217,8 +212,8 @@ const buildOrderEmailHtml = ({ order, customerName, type = 'CONFIRMATION' }) => 
                   Delivery Window: ${escapeHtml(order.deliveryWindow || '10:00 AM – 8:00 PM')}
                 </div>
               </div>`
-                  : ''
-              }
+      : ''
+    }
               <div style="font-size:10px;letter-spacing:0.18em;text-transform:uppercase;color:#666666;margin-bottom:8px;">
                 Delivery Destination
               </div>
@@ -254,18 +249,13 @@ const sendViaBrevo = async ({ to, subject, html, text, attachments, apiKey }) =>
   }
 
   const payload = {
-    sender: {
-      name: 'AUREL',
-      email: senderEmail,
-    },
+    sender: { name: 'AUREL', email: senderEmail },
     to: [{ email: String(to).trim() }],
     subject,
     htmlContent: html,
   };
 
-  if (text) {
-    payload.textContent = text;
-  }
+  if (text) payload.textContent = text;
 
   if (Array.isArray(attachments) && attachments.length > 0) {
     const formattedAttachments = attachments
@@ -318,14 +308,7 @@ const sendEmail = async ({ to, subject, html, text, attachments }) => {
 
     const brevoApiKey = process.env.BREVO_API_KEY?.trim();
     if (brevoApiKey) {
-      return await sendViaBrevo({
-        to,
-        subject,
-        html,
-        text,
-        attachments,
-        apiKey: brevoApiKey,
-      });
+      return await sendViaBrevo({ to, subject, html, text, attachments, apiKey: brevoApiKey });
     }
 
     const transporter = createTransporter();
@@ -343,11 +326,8 @@ const sendEmail = async ({ to, subject, html, text, attachments }) => {
       subject,
       text: text || undefined,
       html,
+      ...(Array.isArray(attachments) && attachments.length > 0 ? { attachments } : {}),
     };
-
-    if (Array.isArray(attachments) && attachments.length > 0) {
-      mailOptions.attachments = attachments;
-    }
 
     const info = await transporter.sendMail(mailOptions);
     console.log(`[EMAIL_SMTP_SENT] to=${to} messageId=${info.messageId}`);
@@ -367,15 +347,15 @@ const sendOrderEmail = async ({
   attachments,
 }) => {
   try {
-    const orderRef = `#ATL-${String(order._id).slice(-6).toUpperCase()}`;
+    const orderRef = formatOrderRef(order._id);
     const subject =
       type === 'CANCELLED' || order.orderStatus === 'Cancelled'
         ? order.paymentStatus === 'Refunded' || order.refundStatus === 'INITIATED'
           ? `AUREL — Order Cancelled & Refund Initiated ${orderRef}`
           : `AUREL — Order Cancelled ${orderRef}`
         : type === 'STATUS_UPDATE'
-        ? `AUREL — Order ${orderRef} ${order.orderStatus}`
-        : `AUREL — Order Confirmation ${orderRef}`;
+          ? `AUREL — Order ${orderRef} ${order.orderStatus}`
+          : `AUREL — Order Confirmation ${orderRef}`;
 
     const html = buildOrderEmailHtml({ order, customerName, type });
     return await sendEmail({ to, subject, html, attachments });
@@ -386,7 +366,7 @@ const sendOrderEmail = async ({
 };
 
 const buildAdminNewOrderEmailHtml = ({ order, customerName, customerEmail }) => {
-  const orderRef = `#ATL-${String(order._id).slice(-6).toUpperCase()}`;
+  const orderRef = formatOrderRef(order._id);
   const addr = order.shippingAddress || {};
   const placedAt = new Date(order.createdAt || Date.now()).toLocaleString('en-IN', {
     timeZone: 'Asia/Kolkata',
@@ -410,9 +390,8 @@ const buildAdminNewOrderEmailHtml = ({ order, customerName, customerEmail }) => 
             ${escapeHtml(item.title)}
           </div>
           <div style="font-size:11px;letter-spacing:0.1em;text-transform:uppercase;color:#666666;margin-top:3px;">
-            Color: ${escapeHtml(item.color)} | Size: ${escapeHtml(item.size)} | Qty: ${
-        Number(item.quantity) || 1
-      }
+            Color: ${escapeHtml(item.color)} | Size: ${escapeHtml(item.size)} | Qty: ${Number(item.quantity) || 1
+        }
           </div>
         </td>
         <td style="padding:12px 0;border-bottom:1px solid #E5E0D8;text-align:right;vertical-align:top;font-size:13px;color:#1A1A1A;white-space:nowrap;">
@@ -529,15 +508,9 @@ const sendAdminNewOrderEmail = async ({ order, customerName, customerEmail }) =>
       return { skipped: true, reason: 'Admin recipient email missing' };
     }
 
-    const orderRef = `#ATL-${String(order._id).slice(-6).toUpperCase()}`;
-    const subject = `New Order Received — ${orderRef} (${formatINR(
-      order.totalAmount
-    )})`;
-    const html = buildAdminNewOrderEmailHtml({
-      order,
-      customerName,
-      customerEmail,
-    });
+    const orderRef = formatOrderRef(order._id);
+    const subject = `New Order Received — ${orderRef} (${formatINR(order.totalAmount)})`;
+    const html = buildAdminNewOrderEmailHtml({ order, customerName, customerEmail });
 
     return await sendEmail({ to: adminEmail, subject, html });
   } catch (error) {

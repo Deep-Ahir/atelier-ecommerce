@@ -18,7 +18,7 @@ export const generateInvoice = (order) => {
   const margin = 16;
   const contentWidth = pageWidth - margin * 2;
 
-  const orderIdShort = `ATL-${String(order._id || '').slice(-6).toUpperCase()}`;
+  const orderIdShort = `AUR-${String(order._id || '').slice(-6).toUpperCase()}`;
   const orderDate = order.createdAt
     ? new Date(order.createdAt).toLocaleDateString('en-IN', {
         day: '2-digit',
